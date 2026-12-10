@@ -89,9 +89,9 @@ Deliverable: Findings grouped by severity (Critical / High / Medium / Low) with 
 
 ## 4. Operational Runbook (Windows + Docker Desktop + WSL2 + Preprod)
 
-- **PATH in PowerShell sessions** (if tools aren't in default shell PATH):
+- **PATH in PowerShell sessions** (prepend Git `usr\bin` BEFORE `System32` so `just` uses Git's `sh`/`bash` instead of Windows' WSL stub):
   ```powershell
-  $env:Path = "$env:Path;C:\Program Files\Docker\Docker\resources\bin;$env:USERPROFILE\.aiken\bin;$env:USERPROFILE\.cargo\bin;$env:LOCALAPPDATA\Microsoft\WinGet\Links"
+  $env:Path = "C:\Program Files\Git\usr\bin;C:\Program Files\Git\bin;$env:Path;C:\Program Files\Docker\Docker\resources\bin;$env:USERPROFILE\.aiken\bin;$env:USERPROFILE\.cargo\bin;$env:LOCALAPPDATA\Microsoft\WinGet\Links"
   ```
 - **Yaci DevKit on Windows:** The npm CLI `@bloxbean/yaci-devkit` targets Linux x64 and macOS arm64. Run `CARDANO_INIT_REQUIRE_DEVNET=1 just test` inside **WSL2** (with Docker Desktop's WSL2 integration enabled) or via the Docker Yaci DevKit container — this also mirrors the judges' isolated Linux test environment.
 - **Git safety:**
