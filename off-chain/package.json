@@ -1,7 +1,7 @@
 {
   "name": "cadence-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard + contracts-library Settings bindings for cadence — importable as a library",
+  "description": "Off-chain Cadence library: certified cliff vesting, pro-rata Revoke, Settings and Smart Wallet bindings (MeshJS + contracts-library)",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

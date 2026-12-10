@@ -81,12 +81,11 @@ pub fn compute_frozen_bundle(
   list.filter_map(
     vesting,
     fn(asset) {
-      let vested =
-        if upper_now < cliff_time {
-          0
-        } else {
-          linear.vested_quantity(asset.total, start_time, end_time, upper_now)
-        }
+      let vested = if upper_now < cliff_time {
+        0
+      } else {
+        linear.vested_quantity(asset.total, start_time, end_time, upper_now)
+      }
       let unvested = asset.total - vested
       let input_qty = assets.quantity_of(input_value, asset.policy, asset.name)
       if input_qty > unvested {

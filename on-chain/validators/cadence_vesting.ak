@@ -23,8 +23,10 @@ validator cadence_vesting {
     tx: Transaction,
   ) {
     expect Some(datum) = datum_opt
-    expect Some(own_input) =
-      list.find(tx.inputs, fn(i) { i.output_reference == own_ref })
+    expect Some(own_input) = list.find(
+      tx.inputs,
+      fn(i) { i.output_reference == own_ref },
+    )
     let own = own_input.output
     when redeemer is {
       Claim -> {
@@ -64,13 +66,12 @@ fn validate_revoke(datum: CadenceDatum, own: Output, tx: Transaction) -> Bool {
   expect InlineDatum(_) = own.datum
 
   // 3. Exactly one input from this script (anti double-satisfaction).
-  let script_input_count =
-    list.count(
-      tx.inputs,
-      fn(i) {
-        i.output.address.payment_credential == own.address.payment_credential
-      },
-    )
+  let script_input_count = list.count(
+    tx.inputs,
+    fn(i) {
+      i.output.address.payment_credential == own.address.payment_credential
+    },
+  )
   expect script_input_count == 1
 
   // 4. Pessimistic time: the latest possible "now", strictly before the end.
@@ -78,41 +79,36 @@ fn validate_revoke(datum: CadenceDatum, own: Output, tx: Transaction) -> Bool {
   expect upper_now < base.end_time
 
   // 5. What the beneficiary is owed.
-  let frozen_vesting =
-    compute_frozen_bundle(
-      base.vesting,
-      own.value,
-      base.start_time,
-      cliff_time,
-      base.end_time,
-      upper_now,
-    )
+  let frozen_vesting = compute_frozen_bundle(
+    base.vesting,
+    own.value,
+    base.start_time,
+    cliff_time,
+    base.end_time,
+    upper_now,
+  )
 
   // 6. Freeze it in an irrevocable continuation, unless nothing is owed.
   // Require 0 or 1 output at this script's payment credential so `Revoke`
   // preserves unambiguous 1-to-1 lineage and cannot spawn stray schedule UTxOs.
-  let script_outputs =
-    list.filter(
-      tx.outputs,
-      fn(out) {
-        out.address.payment_credential == own.address.payment_credential
-      },
-    )
+  let script_outputs = list.filter(
+    tx.outputs,
+    fn(out) { out.address.payment_credential == own.address.payment_credential },
+  )
   when frozen_vesting is {
     [] -> script_outputs == []
     _ -> {
       expect [out] = script_outputs
-      let expected_datum: Data =
-        CadenceDatum {
-          base: VestingDatum {
-            ..base,
-            vesting: frozen_vesting,
-            end_time: frozen_end_time(cliff_time, upper_now),
-          },
-          cliff_time,
-          revoker: None,
-          batch_id,
-        }
+      let expected_datum: Data = CadenceDatum {
+        base: VestingDatum {
+          ..base,
+          vesting: frozen_vesting,
+          end_time: frozen_end_time(cliff_time, upper_now),
+        },
+        cliff_time,
+        revoker: None,
+        batch_id,
+      }
       // `is_clean_output` also rejects a reference script.
       out.address == own.address && out.datum == InlineDatum(expected_datum) && is_clean_output(
         out,

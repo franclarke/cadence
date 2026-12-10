@@ -27,7 +27,8 @@ pub const token_policy =
 
 pub const token_name = "USDM"
 
-pub const locker_key = #"44444444444444444444444444444444444444444444444444444444"
+pub const locker_key =
+  #"44444444444444444444444444444444444444444444444444444444"
 
 pub const revoker_key =
   #"55555555555555555555555555555555555555555555555555555555"
@@ -40,7 +41,8 @@ pub const settings_token_name = "settings"
 pub const treasury_key =
   #"77777777777777777777777777777777777777777777777777777777"
 
-pub const stake_key = #"88888888888888888888888888888888888888888888888888888888"
+pub const stake_key =
+  #"88888888888888888888888888888888888888888888888888888888"
 
 pub const other_stake_key =
   #"8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a8a"
@@ -48,7 +50,8 @@ pub const other_stake_key =
 pub const batch_policy =
   #"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-pub const creator_key = #"cccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+pub const creator_key =
+  #"cccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 
 pub const tx_id =
   #"0000000000000000000000000000000000000000000000000000000000000000"
@@ -150,11 +153,7 @@ pub fn frozen(
   frozen_end: Int,
 ) -> CadenceDatum {
   CadenceDatum {
-    base: VestingDatum {
-      ..d.base,
-      vesting: vesting,
-      end_time: frozen_end,
-    },
+    base: VestingDatum { ..d.base, vesting, end_time: frozen_end },
     cliff_time: d.cliff_time,
     revoker: None,
     batch_id: d.batch_id,
@@ -178,7 +177,9 @@ pub fn settings_input(p: CadenceParams) -> Input {
       address: from_script(settings_policy),
       value: assets.from_lovelace(2_000_000)
         |> assets.add(settings_policy, settings_token_name, 1),
-      datum: InlineDatum(SettingsDatum { current, next: None, next_apply: None }),
+      datum: InlineDatum(
+        SettingsDatum { current, next: None, next_apply: None },
+      ),
       reference_script: None,
     },
   }
@@ -197,8 +198,8 @@ pub fn tx_after(
 ) -> Transaction {
   Transaction {
     ..placeholder,
-    inputs: inputs,
-    outputs: outputs,
+    inputs,
+    outputs,
     validity_range: interval.after(lower),
     extra_signatories: signatories,
   }
@@ -214,8 +215,8 @@ pub fn tx_between(
 ) -> Transaction {
   Transaction {
     ..placeholder,
-    inputs: inputs,
-    outputs: outputs,
+    inputs,
+    outputs,
     validity_range: interval.between(lower, upper),
     extra_signatories: signatories,
   }

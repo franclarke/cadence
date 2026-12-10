@@ -1,3 +1,4 @@
+use aiken/cbor
 use aiken/collection/list
 use aiken/fuzz
 use cadence_test_helpers.{
@@ -5,9 +6,12 @@ use cadence_test_helpers.{
   smart_wallet_script, start, token_name, token_policy, usdm, value_of,
 }
 use cadence_types.{
-  compute_frozen_bundle, frozen_end_time, is_clean_output, is_valid_credential,
+  CadenceParams, ProtocolSettings, compute_frozen_bundle, frozen_end_time,
+  is_clean_output, is_valid_credential,
 }
-use cardano/address.{Script, VerificationKey}
+use cardano/address.{
+  Address, Script, VerificationKey, from_verification_key, with_delegation_key,
+}
 use cardano/assets
 use cardano/transaction.{NoDatum, Output}
 use contracts_library/vesting/linear.{bundle_well_formed, vested_quantity}
@@ -24,12 +28,11 @@ fn single_asset() -> Fuzzer<(Int, Int, Int)> {
           fuzz.int_between(start - 200, end + 200)
             |> fuzz.and_then(
                 fn(upper_now) {
-                  let vested_by_now =
-                    if upper_now < cliff {
-                      0
-                    } else {
-                      vested_quantity(total, start, end, upper_now)
-                    }
+                  let vested_by_now = if upper_now < cliff {
+                    0
+                  } else {
+                    vested_quantity(total, start, end, upper_now)
+                  }
                   fuzz.int_between(0, vested_by_now)
                     |> fuzz.map(fn(claimed) { (total, claimed, upper_now) })
                 },
@@ -159,27 +162,24 @@ test prop_arbitrary_input_and_rounding(
   let t_cliff = start + duration / 2
   let t_end = start + duration
   let unvested = unvested_for(total, duration, upper_now)
-  let expected_owed =
-    if input_qty > unvested {
-      input_qty - unvested
-    } else {
-      0
-    }
-  let expected_list =
-    if expected_owed > 0 {
-      [ada(expected_owed)]
-    } else {
-      []
-    }
-  let actual =
-    compute_frozen_bundle(
-      [ada(total)],
-      assets.from_lovelace(input_qty),
-      start,
-      t_cliff,
-      t_end,
-      upper_now,
-    )
+  let expected_owed = if input_qty > unvested {
+    input_qty - unvested
+  } else {
+    0
+  }
+  let expected_list = if expected_owed > 0 {
+    [ada(expected_owed)]
+  } else {
+    []
+  }
+  let actual = compute_frozen_bundle(
+    [ada(total)],
+    assets.from_lovelace(input_qty),
+    start,
+    t_cliff,
+    t_end,
+    upper_now,
+  )
   actual == expected_list && input_qty - expected_owed <= unvested
 }
 
@@ -227,34 +227,38 @@ test prop_order_preserved((vesting, qtys, duration, upper_now) via bundle()) {
   let t_cliff = start + duration / 2
   let t_end = start + duration
   let paired = list.zip(vesting, qtys)
-  let input =
-    list.foldl(
-      paired,
-      assets.zero,
-      fn(pair, acc) {
-        let (a, q) = pair
-        if q > 0 {
-          assets.add(acc, a.policy, a.name, q)
-        } else {
-          acc
-        }
-      },
-    )
-  let expected =
-    list.filter_map(
-      paired,
-      fn(pair) {
-        let (a, q) = pair
-        let unvested = unvested_for(a.total, duration, upper_now)
-        if q > unvested {
-          Some(VestedAsset { ..a, total: q - unvested })
-        } else {
-          None
-        }
-      },
-    )
-  let frozen =
-    compute_frozen_bundle(vesting, input, start, t_cliff, t_end, upper_now)
+  let input = list.foldl(
+    paired,
+    assets.zero,
+    fn(pair, acc) {
+      let (a, q) = pair
+      if q > 0 {
+        assets.add(acc, a.policy, a.name, q)
+      } else {
+        acc
+      }
+    },
+  )
+  let expected = list.filter_map(
+    paired,
+    fn(pair) {
+      let (a, q) = pair
+      let unvested = unvested_for(a.total, duration, upper_now)
+      if q > unvested {
+        Some(VestedAsset { ..a, total: q - unvested })
+      } else {
+        None
+      }
+    },
+  )
+  let frozen = compute_frozen_bundle(
+    vesting,
+    input,
+    start,
+    t_cliff,
+    t_end,
+    upper_now,
+  )
   frozen == expected && bundle_well_formed(frozen)
 }
 
@@ -309,7 +313,11 @@ test frozen_end_time_after_cliff() {
 }
 
 test valid_credentials_checked() {
-  is_valid_credential(VerificationKey(beneficiary_key), cadence_hash, batch_policy) && is_valid_credential(
+  is_valid_credential(
+    VerificationKey(beneficiary_key),
+    cadence_hash,
+    batch_policy,
+  ) && is_valid_credential(
     Script(smart_wallet_script),
     cadence_hash,
     batch_policy,
@@ -343,4 +351,49 @@ test dirty_output_rejects_unlisted_token() {
 
 test dirty_output_rejects_reference_script() {
   !is_clean_output(output_with(value_of(10, 0), Some(#"01")), [ada(10)])
+}
+
+// ------------------------------------------- Settings CBOR vectors (pinned)
+//
+// `cbor.serialise(ProtocolSettings { params })` byte for byte, fee 2 ADA. The
+// off-chain codec (off-chain/src/settings.test.ts) pins the same strings. A
+// Plutus `Address` carries no network byte, so each vector holds for both the
+// testnet (0) and mainnet (1) bech32 forms of the address.
+
+const vector_key = #"11111111111111111111111111111111111111111111111111111111"
+
+const vector_stake = #"22222222222222222222222222222222222222222222222222222222"
+
+fn settings_cbor(paused: Bool, treasury: Address) -> ByteArray {
+  cbor.serialise(
+    ProtocolSettings {
+      params: CadenceParams {
+        paused,
+        fee_per_schedule_lovelace: 2_000_000,
+        treasury_address: treasury,
+      },
+    },
+  )
+}
+
+test settings_vector_enterprise_unpaused() {
+  settings_cbor(False, from_verification_key(vector_key)) == #"d8799fd8799fd879801a001e8480d8799fd8799f581c11111111111111111111111111111111111111111111111111111111ffd87a80ffffff"
+}
+
+test settings_vector_enterprise_paused() {
+  settings_cbor(True, from_verification_key(vector_key)) == #"d8799fd8799fd87a801a001e8480d8799fd8799f581c11111111111111111111111111111111111111111111111111111111ffd87a80ffffff"
+}
+
+test settings_vector_base_unpaused() {
+  settings_cbor(
+    False,
+    from_verification_key(vector_key) |> with_delegation_key(vector_stake),
+  ) == #"d8799fd8799fd879801a001e8480d8799fd8799f581c11111111111111111111111111111111111111111111111111111111ffd8799fd8799fd8799f581c22222222222222222222222222222222222222222222222222222222ffffffffffff"
+}
+
+test settings_vector_base_paused() {
+  settings_cbor(
+    True,
+    from_verification_key(vector_key) |> with_delegation_key(vector_stake),
+  ) == #"d8799fd8799fd87a801a001e8480d8799fd8799f581c11111111111111111111111111111111111111111111111111111111ffd8799fd8799fd8799f581c22222222222222222222222222222222222222222222222222222222ffffffffffff"
 }

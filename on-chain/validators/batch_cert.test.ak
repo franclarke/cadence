@@ -1,18 +1,16 @@
 use aiken/cbor
+use aiken/collection/list
 use aiken/crypto
 use aiken/fuzz
 use batch_cert
-use aiken/collection/list
 use cadence_test_helpers.{
-  ada, batch_policy, creator_key, key_input, key_output,
-  out_ref, params, revoker_key, schedule, settings_policy, settings_token_name,
+  ada, batch_policy, creator_key, key_input, key_output, out_ref, params,
+  revoker_key, schedule, settings_policy, settings_token_name,
   smart_wallet_script, token_policy, treasury_address, usdm, value_of,
   with_settings,
 }
 use cadence_test_helpers as h
-use cadence_types.{
-  BatchReceiptDatum, CadenceDatum, CadenceParams, CertifyBatch,
-}
+use cadence_types.{BatchReceiptDatum, CadenceDatum, CadenceParams, CertifyBatch}
 use cardano/address.{
   Credential, Script, VerificationKey, from_script, from_verification_key,
   with_delegation_key,
@@ -79,7 +77,7 @@ fn mint_tx(outputs: List<Output>, p: CadenceParams) -> Transaction {
   Transaction {
     ..placeholder,
     inputs: [key_input(creator_key, assets.from_lovelace(1_000_000_000), 7)],
-    outputs: outputs,
+    outputs,
     mint: cert(),
     extra_signatories: [creator_key],
   }
@@ -116,7 +114,7 @@ fn with_datum(d: CadenceDatum) -> Output {
 }
 
 fn with_base(base: VestingDatum) -> Output {
-  with_datum(CadenceDatum { ..certified([ada(1000)]), base: base })
+  with_datum(CadenceDatum { ..certified([ada(1000)]), base })
 }
 
 fn base() -> VestingDatum {
@@ -158,11 +156,10 @@ test certify_with_zero_fee() {
 }
 
 test certify_by_smart_wallet_creator() {
-  let tx =
-    mint_tx(
-      [lock(), receipt_with(1, Script(smart_wallet_script)), fee_output(fee)],
-      params(False, fee),
-    )
+  let tx = mint_tx(
+    [lock(), receipt_with(1, Script(smart_wallet_script)), fee_output(fee)],
+    params(False, fee),
+  )
   certify(
     Transaction {
       ..tx,
@@ -298,17 +295,18 @@ test s9_cert_policy_as_revoker() fail {
 }
 
 test s9_short_creator_hash() fail {
-  let tx =
-    mint_tx(
-      [lock(), receipt_with(1, VerificationKey(#"01")), fee_output(fee)],
-      params(False, fee),
-    )
+  let tx = mint_tx(
+    [lock(), receipt_with(1, VerificationKey(#"01")), fee_output(fee)],
+    params(False, fee),
+  )
   certify(Transaction { ..tx, extra_signatories: [#"01"] })
 }
 
 test cold02_cliff_before_start() fail {
   certify_one(
-    with_datum(CadenceDatum { ..certified([ada(1000)]), cliff_time: h.start - 1 }),
+    with_datum(
+      CadenceDatum { ..certified([ada(1000)]), cliff_time: h.start - 1 },
+    ),
   )
 }
 
@@ -326,10 +324,7 @@ test crea01_empty_bundle() fail {
 /// CREA-01: keys out of order.
 test crea01_unsorted_bundle() fail {
   certify_one(
-    h.script_output(
-      certified([usdm(2000), ada(1000)]),
-      value_of(1000, 2000),
-    ),
+    h.script_output(certified([usdm(2000), ada(1000)]), value_of(1000, 2000)),
   )
 }
 
@@ -365,32 +360,35 @@ test schedule_with_datum_hash() fail {
 }
 
 test schedule_with_wrong_batch_id() fail {
-  certify_one(with_datum(CadenceDatum { ..certified([ada(1000)]), batch_id: #"b0" }))
+  certify_one(
+    with_datum(CadenceDatum { ..certified([ada(1000)]), batch_id: #"b0" }),
+  )
 }
 
 /// Schedules are found by payment credential: another stake credential at the
 /// same script is still counted and checked (receipt declares 1 + fee for 1 so
 /// dropping the filter would wrongly accept this tx).
 test schedule_at_other_stake_address_is_checked() fail {
-  let other_stake_bad =
-    Output {
-      ..lock(),
-      address: from_script(h.cadence_hash)
-        |> with_delegation_key(h.other_stake_key),
-      value: assets.from_lovelace(999),
-    }
+  let other_stake_bad = Output {
+    ..lock(),
+    address: from_script(h.cadence_hash)
+      |> with_delegation_key(h.other_stake_key),
+    value: assets.from_lovelace(999),
+  }
   certify(
-    mint_tx([lock(), other_stake_bad, receipt(1), fee_output(fee)], params(False, fee)),
+    mint_tx(
+      [lock(), other_stake_bad, receipt(1), fee_output(fee)],
+      params(False, fee),
+    ),
   )
 }
 
 test certify_two_schedules_different_stakes() {
-  let other_stake_ok =
-    Output {
-      ..lock(),
-      address: from_script(h.cadence_hash)
-        |> with_delegation_key(h.other_stake_key),
-    }
+  let other_stake_ok = Output {
+    ..lock(),
+    address: from_script(h.cadence_hash)
+      |> with_delegation_key(h.other_stake_key),
+  }
   certify(batch([lock(), other_stake_ok]))
 }
 
@@ -402,13 +400,17 @@ test no_schedule_outputs() fail {
 
 /// The NFT must never sit inside a vesting UTxO (it would break `is_clean`).
 test batch_cert_inside_vesting_utxo() fail {
-  let d =
-    certified(
-      [ada(1000), VestedAsset { policy: batch_policy, name: batch_id(), total: 1 }],
-    )
+  let d = certified(
+    [
+      ada(1000),
+      VestedAsset { policy: batch_policy, name: batch_id(), total: 1 },
+    ],
+  )
   // A well-formed schedule that lists and holds the NFT, with no other receipt.
-  let inside =
-    h.script_output(d, assets.from_lovelace(1000) |> assets.merge(cert()))
+  let inside = h.script_output(
+    d,
+    assets.from_lovelace(1000) |> assets.merge(cert()),
+  )
   certify(mint_tx([inside, fee_output(fee)], params(False, fee)))
 }
 
@@ -465,7 +467,10 @@ test receipt_overstates_schedule_count() fail {
 
 test receipt_understates_schedule_count() fail {
   certify(
-    mint_tx([lock(), lock(), receipt(1), fee_output(2 * fee)], params(False, fee)),
+    mint_tx(
+      [lock(), lock(), receipt(1), fee_output(2 * fee)],
+      params(False, fee),
+    ),
   )
 }
 
@@ -476,7 +481,11 @@ test receipt_creator_not_signing() fail {
 test receipt_with_reference_script() fail {
   certify(
     mint_tx(
-      [lock(), Output { ..receipt(1), reference_script: Some(#"01") }, fee_output(fee)],
+      [
+        lock(),
+        Output { ..receipt(1), reference_script: Some(#"01") },
+        fee_output(fee),
+      ],
       params(False, fee),
     ),
   )
@@ -485,24 +494,27 @@ test receipt_with_reference_script() fail {
 test receipt_with_datum_hash() fail {
   certify(
     mint_tx(
-      [lock(), Output { ..receipt(1), datum: DatumHash(#"00") }, fee_output(fee)],
+      [
+        lock(),
+        Output { ..receipt(1), datum: DatumHash(#"00") },
+        fee_output(fee),
+      ],
       params(False, fee),
     ),
   )
 }
 
 test receipt_with_wrong_batch_id() fail {
-  let r =
-    Output {
-      ..receipt(1),
-      datum: InlineDatum(
-        BatchReceiptDatum {
-          batch_id: #"00",
-          schedule_count: 1,
-          creator: VerificationKey(creator_key),
-        },
-      ),
-    }
+  let r = Output {
+    ..receipt(1),
+    datum: InlineDatum(
+      BatchReceiptDatum {
+        batch_id: #"00",
+        schedule_count: 1,
+        creator: VerificationKey(creator_key),
+      },
+    ),
+  }
   certify(mint_tx([lock(), r, fee_output(fee)], params(False, fee)))
 }
 
@@ -515,7 +527,10 @@ test s10_paused_protocol() fail {
 
 test s10_underpaid_fee() fail {
   certify(
-    mint_tx([lock(), lock(), receipt(2), fee_output(2 * fee - 1)], params(False, fee)),
+    mint_tx(
+      [lock(), lock(), receipt(2), fee_output(2 * fee - 1)],
+      params(False, fee),
+    ),
   )
 }
 

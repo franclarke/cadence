@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { config as loadDotenv } from "dotenv";
 import {
@@ -9,13 +10,20 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
-import { GiftCardContract } from "./contract.js";
-import { chainTime, ProtocolSettings, type SettingsDeployment } from "./settings.js";
+import { CadenceContract } from "./cadence.js";
+import {
+  chainTime,
+  ProtocolSettings,
+  type SettingsDeployment,
+  type SettingsRef,
+  settingsRefFor,
+} from "./settings.js";
+import type { SmartWalletDeployment } from "./smart-wallet.js";
 
 // Node-only helpers: reading configuration from the environment, persisting the
-// Settings deployment, and wiring up a provider + wallet. Importing this in a
-// browser bundle would pull in `node:fs` (via dotenv); frontends import the
-// package root ("." → ./contract + ./settings), which already carries the
+// deployment, and wiring up a provider + wallet. Importing this in a browser
+// bundle would pull in `node:fs` (via dotenv); frontends import the package
+// root ("." → ./cadence + ./settings + ./smart-wallet), which carries the
 // bundled blueprint, and build their own BrowserWallet.
 
 const NETWORK_IDS = { preview: 0, preprod: 0, mainnet: 1 } as const;
@@ -25,97 +33,100 @@ export type Network = keyof typeof NETWORK_IDS;
 const demeterUrl = (network: Network, apiKey: string) =>
   `https://${apiKey}.cardano-${network}.blockfrost-m1.demeter.run/api/v0`;
 
-// How this project reaches the chain. The choice is driven entirely by the
-// shared ../.env, which is the cardano-init interface contract's connection
-// seam — this code never names the tool that wrote it:
+// How this project reaches the chain. The choice is driven by the shared
+// ../.env (the cardano-init connection seam) and the gitignored .env.local:
 //
 //   • INDEXER_URL set → a local devnet is up (e.g. Yaci DevKit). Use a
 //     YaciProvider against its Blockfrost-compatible API; no API key is
 //     needed, and the devnet's faucet (YACI_ADMIN_URL) can fund wallets.
-//   • INDEXER_URL absent → Demeter's Blockfrost-compatible API, which needs
-//     DEMETER_API_KEY.
+//   • else DEMETER_API_KEY → Demeter's Blockfrost-compatible API.
+//   • else BLOCKFROST_API_KEY → Blockfrost itself (a project id such as
+//     "preprod..."), so either kind of key works.
 export type ChainProvider = BlockfrostProvider | YaciProvider;
 
 export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
-  | { kind: "blockfrost"; url: string };
+  | { kind: "blockfrost"; url: string }
+  | { kind: "blockfrost"; projectId: string };
 
-export type GiftCardEnv = {
+/** What reading the chain needs: no signing key. */
+export type ReadOnlyEnv = {
   network: Network;
   networkId: 0 | 1;
   provider: ProviderConfig;
-  mnemonic: string[];
 };
 
-export type EnvResult =
-  | { ok: true; env: GiftCardEnv }
-  | { ok: false; missing: string[] };
+export type CadenceEnv = ReadOnlyEnv & { mnemonic: string[] };
+
+export type EnvResult = { ok: true; env: CadenceEnv } | { ok: false; missing: string[] };
+export type ReadOnlyEnvResult = { ok: true; env: ReadOnlyEnv } | { ok: false; missing: string[] };
+
+const DEFAULT_ENV_FILES = ["../.env", ".env.local", ".env"];
 
 /**
- * Load configuration from the environment. Reads the given dotenv files (the
- * shared `../.env` for CARDANO_NETWORK + the infrastructure connection details,
- * and the gitignored `.env.local` for secrets) without overriding anything
- * already set in `process.env`.
+ * Load the chain connection from the environment, for read-only commands
+ * (`status`, `lineage`). Reads the given dotenv files (the shared `../.env`
+ * for CARDANO_NETWORK + the infrastructure connection details, and the
+ * gitignored `.env.local` for secrets) without overriding anything already set
+ * in `process.env`.
  *
- * Connecting to a local devnet (INDEXER_URL set): requires MNEMONIC.
- * Connecting to Demeter (INDEXER_URL absent): requires DEMETER_API_KEY and
- * MNEMONIC. CARDANO_NETWORK is optional (preview | preprod | mainnet;
- * default preview).
+ * Requires INDEXER_URL (a local devnet), or else DEMETER_API_KEY or
+ * BLOCKFROST_API_KEY. CARDANO_NETWORK is optional (preview | preprod |
+ * mainnet; default preprod). No MNEMONIC.
  */
-export function loadEnv(
-  envFiles = ["../.env", ".env.local", ".env"],
-): EnvResult {
+export function loadReadOnlyEnv(envFiles = DEFAULT_ENV_FILES): ReadOnlyEnvResult {
   for (const path of envFiles) {
     if (existsSync(path)) loadDotenv({ path, override: false });
   }
 
-  const network = (process.env.CARDANO_NETWORK ?? "preview") as Network;
-  const mnemonicRaw = process.env.MNEMONIC ?? "";
+  const network = ((process.env.CARDANO_NETWORK ?? "").trim() || "preprod") as Network;
   const indexerUrl = (process.env.INDEXER_URL ?? "").trim();
 
   const missing: string[] = [];
-  if (!(network in NETWORK_IDS))
-    missing.push("CARDANO_NETWORK (one of preview|preprod|mainnet)");
+  if (!(network in NETWORK_IDS)) missing.push("CARDANO_NETWORK (one of preview|preprod|mainnet)");
+  const knownNetwork: Network = network in NETWORK_IDS ? network : "preprod";
 
-  // The connection seam: a local devnet (INDEXER_URL) wins over Demeter.
   let provider: ProviderConfig;
   if (indexerUrl) {
     const adminUrl = (process.env.YACI_ADMIN_URL ?? "").trim();
     provider = { kind: "yaci", url: indexerUrl, adminUrl: adminUrl || undefined };
   } else {
-    const apiKey = (process.env.DEMETER_API_KEY ?? "").trim();
-    if (!apiKey) missing.push("DEMETER_API_KEY (or start a local devnet: INDEXER_URL)");
-    provider = {
-      kind: "blockfrost",
-      url: demeterUrl(network in NETWORK_IDS ? network : "preview", apiKey),
-    };
+    const demeterKey = (process.env.DEMETER_API_KEY ?? "").trim();
+    const blockfrostKey = (process.env.BLOCKFROST_API_KEY ?? "").trim();
+    if (demeterKey) {
+      provider = { kind: "blockfrost", url: demeterUrl(knownNetwork, demeterKey) };
+    } else {
+      if (!blockfrostKey) {
+        missing.push("DEMETER_API_KEY or BLOCKFROST_API_KEY (or start a local devnet: INDEXER_URL)");
+      }
+      provider = { kind: "blockfrost", projectId: blockfrostKey };
+    }
   }
 
-  // A signing wallet is needed in both modes.
-  if (!mnemonicRaw.trim()) missing.push("MNEMONIC");
   if (missing.length > 0) return { ok: false, missing };
+  return { ok: true, env: { network, networkId: NETWORK_IDS[network], provider } };
+}
 
-  return {
-    ok: true,
-    env: {
-      network,
-      networkId: NETWORK_IDS[network],
-      provider,
-      mnemonic: mnemonicRaw.trim().split(/\s+/),
-    },
-  };
+/**
+ * Load configuration for commands that submit transactions: the chain
+ * connection of `loadReadOnlyEnv` plus MNEMONIC, the signing wallet.
+ */
+export function loadEnv(envFiles = DEFAULT_ENV_FILES): EnvResult {
+  const base = loadReadOnlyEnv(envFiles);
+  const mnemonicRaw = (process.env.MNEMONIC ?? "").trim();
+  const missing = [...(base.ok ? [] : base.missing), ...(mnemonicRaw ? [] : ["MNEMONIC"])];
+  if (!base.ok || missing.length > 0) return { ok: false, missing };
+  return { ok: true, env: { ...base.env, mnemonic: mnemonicRaw.split(/\s+/) } };
 }
 
 /** Construct the chain provider described by the resolved environment. */
 export function createProvider(config: ProviderConfig): ChainProvider {
   if (config.kind === "yaci") {
     // Two-arg form wires up the faucet/topup admin API when available.
-    return config.adminUrl
-      ? new YaciProvider(config.url, config.adminUrl)
-      : new YaciProvider(config.url);
+    return config.adminUrl ? new YaciProvider(config.url, config.adminUrl) : new YaciProvider(config.url);
   }
-  // A URL (not a project id) selects Mesh's custom-endpoint mode.
-  return new BlockfrostProvider(config.url);
+  // A URL selects Mesh's custom-endpoint mode; a project id, Blockfrost itself.
+  return new BlockfrostProvider("url" in config ? config.url : config.projectId);
 }
 
 /**
@@ -126,7 +137,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
  * the latest block's time and slot.
  */
 export async function resolveNetwork(
-  env: GiftCardEnv,
+  env: Pick<ReadOnlyEnv, "network" | "provider">,
   provider: ChainProvider,
 ): Promise<NetworkInput> {
   if (env.provider.kind !== "yaci") return env.network;
@@ -158,29 +169,37 @@ export async function resolveNetwork(
 }
 
 /**
- * Where the Settings deployment is persisted. It names public chain data (a
- * seed UTxO and a key hash), so committing it is safe; it is per network, and
- * a reset devnet needs a fresh `just settings-init`.
+ * Where the deployment is persisted, one file per network:
+ * `deployments/<network>.json` (`devnet` when INDEXER_URL points at a local
+ * devnet). It holds the Cadence Settings instance and, once launched, the
+ * organizational Smart Wallet. It names public chain data (seed UTxOs and key
+ * hashes), so committing a public network's file is safe; a reset devnet needs
+ * a fresh `just settings-init`.
  */
-export const DEPLOYMENT_FILE = "settings.json";
-
-export function loadDeployment(path = DEPLOYMENT_FILE): SettingsDeployment | null {
-  if (!existsSync(path)) return null;
-  return JSON.parse(readFileSync(path, "utf-8")) as SettingsDeployment;
+export function deploymentFile(env: Pick<ReadOnlyEnv, "network" | "provider">): string {
+  return `deployments/${env.provider.kind === "yaci" ? "devnet" : env.network}.json`;
 }
 
-export function saveDeployment(
-  deployment: SettingsDeployment,
-  path = DEPLOYMENT_FILE,
-): void {
+export type Deployment = {
+  settings: SettingsDeployment;
+  smartWallet?: SmartWalletDeployment;
+};
+
+export function loadDeployment(path: string): Deployment | null {
+  if (!existsSync(path)) return null;
+  return JSON.parse(readFileSync(path, "utf-8")) as Deployment;
+}
+
+export function saveDeployment(deployment: Deployment, path: string): void {
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(deployment, null, 2)}\n`);
 }
 
 /**
- * Wire up a provider (Yaci devnet or Demeter, per the environment) and a
- * mnemonic-backed MeshWallet. The wallet is initialized and ready to use.
+ * Wire up a provider (Yaci devnet, Demeter or Blockfrost, per the environment)
+ * and a mnemonic-backed MeshWallet. The wallet is initialized and ready to use.
  */
-export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
+export async function createWalletFromEnv(env: CadenceEnv): Promise<{
   wallet: MeshWallet;
   provider: ChainProvider;
 }> {
@@ -201,31 +220,46 @@ export async function createWalletFromEnv(env: GiftCardEnv): Promise<{
 
 /**
  * Wire up the provider, the wallet, the Settings instance in `deployment`, and
- * a GiftCardContract gated by it. Backend convenience; a frontend constructs
- * ProtocolSettings / GiftCardContract directly with its own wallet.
+ * a CadenceContract bound to it. Backend convenience; a frontend constructs
+ * ProtocolSettings / CadenceContract directly with its own wallet.
  */
-export async function createGiftCardContractFromEnv(options: {
-  env: GiftCardEnv;
+export async function createCadenceFromEnv(options: {
+  env: CadenceEnv;
   deployment: SettingsDeployment;
 }): Promise<{
-  contract: GiftCardContract;
+  contract: CadenceContract;
   settings: ProtocolSettings;
   wallet: MeshWallet;
   provider: ChainProvider;
+  network: NetworkInput;
 }> {
   const { env, deployment } = options;
   const { wallet, provider } = await createWalletFromEnv(env);
   const network = await resolveNetwork(env, provider);
-
   const settings = new ProtocolSettings({ provider, wallet, network, deployment });
-  const contract = new GiftCardContract({
-    provider,
-    network,
-    wallet,
-    settings: settings.ref,
-  });
+  const contract = new CadenceContract({ provider, network, wallet, settings: settings.ref });
+  return { contract, settings, wallet, provider, network };
+}
 
-  return { contract, settings, wallet, provider };
+/**
+ * Read-only wiring for `status` and `lineage`: the provider, the network and
+ * a CadenceContract with no wallet (its builders throw; its readers work), plus
+ * the Settings NFT it is bound to.
+ */
+export async function createReadOnlyCadence(options: {
+  env: ReadOnlyEnv;
+  deployment: SettingsDeployment;
+}): Promise<{
+  contract: CadenceContract;
+  settingsRef: SettingsRef;
+  provider: ChainProvider;
+  network: NetworkInput;
+}> {
+  const provider = createProvider(options.env.provider);
+  const network = await resolveNetwork(options.env, provider);
+  const settingsRef = settingsRefFor(options.deployment, options.env.networkId);
+  const contract = new CadenceContract({ provider, network, settings: settingsRef });
+  return { contract, settingsRef, provider, network };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -274,16 +308,13 @@ export async function waitUntil(
   const deadline = Date.now() + timeoutMs;
   while ((await chainTime(provider)) < time) {
     if (Date.now() > deadline) throw new Error("the chain did not advance in time");
-    await wait(2000);
+    await wait(1000);
   }
 }
 
 /**
  * On a local Yaci devnet, fund an address from the built-in faucet so a fresh
- * wallet has something to spend. No-op on Demeter (use a pre-funded wallet
- * there). Requires YACI_ADMIN_URL to have been published to ../.env by the
- * devnet's `just dev`.
- *
+ * wallet has something to spend. No-op elsewhere (use a pre-funded wallet).
  * `ada` is the amount in **ADA** (Yaci's topup unit), not lovelace.
  */
 export async function topupOnDevnet(

@@ -14,7 +14,7 @@
 **Cadence** closes both gaps cleanly on-chain without forking `contracts-library`:
 
 - **Additive Cliff:** wraps `VestingDatum` inside `CadenceDatum` and guards `Claim` with `now_lower >= cliff_time`, then calls unmodified `contracts_library/vesting/linear.validate_claim`.
-- **Opt-In Fair Pro-Rata Revocation (`Revoke`):** allows a configured `revoker: Option<Credential>` (for example, an organizational **`Smart Wallet` 2-of-3** from `contracts-library`) to halt unvested emissions mid-schedule while **freezing 100% of already-vested unclaimed tokens** in an irrevocable continuation for the beneficiary. Irrevocable investor/TGE grants simply set `revoker = None`.
+- **Opt-In Fair Pro-Rata Revocation (`Revoke`):** allows a configured `revoker: Option<Credential>` (for example, an organizational **2-of-3 quorum** through the `quorum_auth` withdraw-0 script, which reads the `contracts-library` `Smart Wallet` `WalletConfig`) to halt unvested emissions mid-schedule while **freezing 100% of already-vested unclaimed tokens** in an irrevocable continuation for the beneficiary. Irrevocable investor/TGE grants simply set `revoker = None`.
 - **On-Chain Batch Lock Certification (`batch_cert`):** mints a unique one-shot `BatchCert` NFT while enforcing on-chain that every vesting UTxO in the batch is well-formed, strictly ordered, fully funded (`qty >= total`), uses inline datums, and pays the protocol's flat ADA certification fee read from `contracts-library` **`Settings`** (`settings_typed`).
 
 ---
@@ -23,7 +23,7 @@
 
 | Actor | Role |
 | :--- | :--- |
-| **Sponsor / Locker** | Funds one or more vesting schedules in a certified batch. Can be a single key or a `contracts-library` **Smart Wallet** (M-of-N multisig). Holds post-`recovery_time` `Cancel` authority. |
+| **Sponsor / Locker** | Funds one or more vesting schedules in a certified batch. Can be a single key or an organizational M-of-N quorum (`Script(quorum_auth_hash)`, §5.3). Holds post-`recovery_time` `Cancel` authority. |
 | **Beneficiary** | Receives vested assets via `Claim` at any time on or after `cliff_time`. Can perform partial claims or full claim after `end_time`. |
 | **Revoker** *(optional)* | Credential specified in `CadenceDatum.revoker`. If `Some(cred)`, may execute `Revoke` strictly before `end_time`, returning only unvested assets while preserving 100% of vested unclaimed assets for the beneficiary. If `None`, the schedule is irrevocable until `recovery_time`. |
 | **Protocol Admin** | Owns the `contracts-library` **`Settings`** (`settings_typed`) UTxO that governs `paused` (for new batch creation only), `fee_per_schedule_lovelace`, and `treasury_address`. |
@@ -200,6 +200,30 @@ Rules:
    - `required_fee = N * params.fee_per_schedule_lovelace`.
    - If `required_fee > 0`: require total lovelace sent to `params.treasury_address` across `tx.outputs` — strictly excluding any `cadence_vesting` output and any output carrying the `BatchCert` NFT `(own_policy_id, batch_id)` — is `>= required_fee`.
 
+### 5.3 `quorum_auth` (withdraw-0 + publish credential)
+
+Parameters:
+- `settings_policy: PolicyId` (NFT policy of the plain `contracts-library` `settings` instance holding the Smart Wallet's `WalletConfig { members, threshold }`)
+- `settings_token_name: AssetName` (`"settings"`)
+
+A Cadence credential (`revoker`, `locker` or batch `creator`) set to `Script(quorum_auth_hash)` is satisfied by a withdraw-0 of `quorum_auth` in the same transaction (`authorization.is_authorized`).
+
+Rules:
+1. **`withdraw`:** `checks.signed_m_of_n(tx, settings_policy, settings_token_name)`: the `WalletConfig` Settings UTxO MUST be a **reference input**, `0 < threshold <= unique(members)`, and at least `threshold` distinct members appear in `tx.extra_signatories` (a duplicated signature counts once; non-members are ignored).
+2. **`publish`:**
+   - `RegisterCredential` → `True` (the one-time Conway registration that the withdraw-0 convention needs; the payer funds the stake deposit).
+   - `UnregisterCredential` → `checks.signed_m_of_n(...)` (only the quorum can deregister and so disable the credential).
+   - Any other certificate (delegation, pool, governance) → `False`.
+3. **Any other purpose** (`spend`, `mint`, `vote`, `propose`) → `fail`.
+
+**Governance of the quorum rules (no single-key control).** `quorum_auth` is only as strong as the `WalletConfig` it reads, so the instance holding it, and the Smart Wallet, are governed by the quorum itself, never by one key:
+- The governance credential is `Script(hash(atLeast(threshold, [sig(m) for m in sorted(unique(members))])))`: a deterministic M-of-N **native script** derived from the same `WalletConfig` (`quorumGovernanceCredential`); every member must be a 28-byte key hash and `0 < threshold <= unique(members)`.
+- The `WalletConfig` `settings` instance sets `proposeAuth = applyAuth = ` that credential. `SettingsParams` are compile-time parameters of the settings script, so the governance credential is **immutable on-chain**: no `propose`, `apply` or `close` (NFT burn) of the quorum rules succeeds without `threshold` member signatures. The Smart Wallet's `admin` (mint, `UpdatePermissions`, `Close`) defaults to the same credential.
+- `contracts-library` `authorization.is_authorized` accepts it as a withdraw-0 of the native script (amount 0); the ledger checks the native script's signatures. Like any withdraw-0 credential it needs a one-time Conway `RegisterCredential` (witnessed by the native script, so `threshold` members sign it) **before** the `WalletConfig` launch.
+- Launch order: register the governance native script → launch `WalletConfig` (governed) → launch the Smart Wallet (admin = governance credential), which also registers `fee_cap` and `quorum_auth`. `registerQuorumAuth` is skipped automatically when the indexer reports `quorum_auth` registered (Blockfrost/Demeter `accounts/{reward address}.active`); Yaci Store omits `active`, so it registers by default and a retry passes `registerQuorumAuth: false`.
+
+> **Why not the Smart Wallet's `fee_cap` spender?** `fee_cap`'s withdraw handler only checks that the NFT-bearing wallet UTxO is spent in the transaction. It does not distinguish `Spend` from `Deposit`, and a `Deposit` with `depositors == []` needs **zero** member signatures, so anyone could satisfy `Script(fee_cap_hash)`. `quorum_auth` checks the M-of-N signatures itself and never looks at the wallet UTxO. The Smart Wallet keeps `fee_cap` as its own treasury spender; only the Cadence credential moves to `quorum_auth`.
+
 ---
 
 ## 6. Transactions Summary
@@ -207,10 +231,15 @@ Rules:
 | Transaction | Inputs | Ref Inputs | Mint | Outputs | Auth |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Settings Init / Update** | Seed / Settings UTxO | — | Settings NFT (on init) | Settings UTxO (`CadenceParams`) | Protocol Admin |
-| **Create Certified Batch** | `seed_ref` + Sponsor funding UTxOs (or `Smart Wallet` spend) | `Settings` UTxO | `+1 BatchCert(batch_id)` | `N` clean `cadence_vesting` UTxOs + `1` Batch Receipt UTxO (`BatchCert`) + Fee to `treasury_address` + change | Creator (or `Smart Wallet` M-of-N) |
+| **Register Governance Script** | Payer UTxOs | — | — | change | `RegisterCredential(Script(governance_native_hash))` witnessed by the `atLeast(threshold, sorted members)` native script: `threshold` member signatures (once per `WalletConfig`, before its launch) |
+| **Launch / Propose / Apply / Close `WalletConfig`** | Seed / `WalletConfig` Settings UTxO | — | Settings NFT (launch) / burn (close) | Settings UTxO (`WalletConfig`) | withdraw-0 (amount 0) of the governance native script + `threshold` member signatures; never a single key |
+| **Launch Smart Wallet** | Seed UTxO | — | Wallet NFT | Wallet UTxO + change | `admin` = the governance credential (withdraw-0 + `threshold` member signatures); registers `fee_cap` and, unless already registered, `quorum_auth` |
+| **Register Quorum Auth** | Payer UTxOs | — | — | change | `RegisterCredential(Script(quorum_auth_hash))` with the `quorum_auth` `publish` witness (once per `WalletConfig`, before its first withdraw-0) |
+| **Create Certified Batch** | `seed_ref` + Sponsor funding UTxOs | `Settings` UTxO | `+1 BatchCert(batch_id)` | `N` clean `cadence_vesting` UTxOs + `1` Batch Receipt UTxO (`BatchCert`) + Fee to `treasury_address` + change | Creator (`VerificationKey`, or withdraw-0 of `quorum_auth` + M member signatures) |
 | **Claim** | `cadence_vesting` UTxO(s) | — | — | Beneficiary payout + clean continuing UTxO(s) if `now_lower < end_time` | Beneficiary (`VerificationKey` or `Script`) |
-| **Revoke** | **Exactly 1** `cadence_vesting` UTxO | — | — | Frozen continuation (if any `owed_i > 0`) + unvested refund to revoker/treasury | `revoker` (`VerificationKey` or `Smart Wallet` `withdraw-0`) |
-| **Cancel** | `cadence_vesting` UTxO (after `recovery_time`) | — | — | Remaining funds to locker | `locker` (`VerificationKey` or `Smart Wallet` `withdraw-0`) |
+| **Revoke** | **Exactly 1** `cadence_vesting` UTxO | — | — | Frozen continuation (if any `owed_i > 0`) + unvested refund to an explicit `refundAddress` (default: the payer's change) | `revoker` (`VerificationKey`, or withdraw-0 of `quorum_auth` + M member signatures) |
+| **Revoke via `quorum_auth`** | **Exactly 1** `cadence_vesting` UTxO | `WalletConfig` Settings UTxO | — | as **Revoke** | withdraw-0 of `Script(quorum_auth_hash)` + `threshold` member key signatures |
+| **Cancel** | `cadence_vesting` UTxO (after `recovery_time`) | — | — | Remaining funds to locker | `locker` (`VerificationKey`, or withdraw-0 of `quorum_auth` + M member signatures) |
 
 ---
 
@@ -230,12 +259,13 @@ Rules:
 | **S10** | Dodge `Settings` fee or mint while `paused == True` | `batch_cert` reads authentic `Settings` ref input, checks `!paused` and `fee >= N * fee_per_schedule` | `fail` unit + Yaci E2E |
 | **S11** | Revoke an irrevocable schedule (`revoker = None`) or unauthorized revoker | `expect Some(cred) = datum.revoker` + `is_authorized` | `fail` unit + Yaci E2E |
 | **S12** | Admin pauses protocol to freeze existing beneficiaries' `Claim` | `Claim` does NOT check `Settings.paused`; only new `batch_cert` creation checks `paused` | Positive Yaci E2E test while paused! |
+| **S13** | Satisfy an organizational credential without the quorum (a `Smart Wallet` `Deposit` with 0 signatures, 1-of-3 signatures, duplicate or non-member signatures, a missing `WalletConfig` reference input), or have one key rewrite or close the `WalletConfig` it reads (lower the threshold, burn the Settings NFT) | Organizational credentials are `Script(quorum_auth_hash)`, whose withdraw-0 runs `signed_m_of_n` itself (§5.3); the `WalletConfig` `proposeAuth`/`applyAuth` and the Smart Wallet `admin` are the immutable M-of-N governance native script (§5.3) | `fail` unit + Yaci E2E (0-signature `Deposit` and 1-of-3 `Revoke` rejected; single-key `WalletConfig` propose and close fail Plutus evaluation; a forced 1-of-3 governance withdraw-0 is refused by the node; 2-of-3 is accepted) |
 
 ---
 
 ## 8. Trust Boundaries & Honest Limitations
 
-1. **Lineage-Based Certification:** Anyone can send an uncertified UTxO to `cadence_vesting`'s script address directly (open ledger). Certification guarantees are verified by **on-chain lineage**: the off-chain verifier authenticates the exact original schedule outpoints created in the canonical `BatchCert(batch_id)` mint transaction (verifying `BatchReceiptDatum` on that mint tx, not a later moved receipt), propagates certification across unambiguous `Revoke` (0-or-1 script output) and 1-to-1 `Claim` continuations, and treats full `Claim` and `Cancel` as terminal. Because `linear.ak`'s partial `Claim` enforces `length(continuations) >= k`, whenever a partial `Claim` produces more continuing outputs than matching inputs (ambiguous correspondence), the verifier does **not** attribute individual certification to those outputs. Arbitrary external `Script` credentials in `beneficiary`/`locker`/`revoker` still depend on those external scripts' own liveness; `batch_cert` rejects malformed hash lengths (`!= 28` bytes), `Script(cadence_vesting_hash)`, and `Script(own_policy_id)`.
+1. **Lineage-Based Certification:** Anyone can send an uncertified UTxO to `cadence_vesting`'s script address directly (open ledger). Certification guarantees are verified by **on-chain lineage**: the off-chain verifier authenticates the exact original schedule outpoints created in the canonical `BatchCert(batch_id)` mint transaction (verifying `BatchReceiptDatum` on that mint tx, not a later moved receipt), propagates certification across unambiguous `Revoke` (0-or-1 script output) and 1-to-1 `Claim` continuations, and treats full `Claim` and `Cancel` as terminal. The action of each spend is the `CadenceRedeemer` the indexer serves (`txs/{hash}/redeemers` `redeemer_data_hash`, matched against the three constant redeemer hashes); without it, the verifier infers an action only when the validator rules leave exactly one: `Revoke` (a revoker, an upper bound before `end_time`, no datum-copying continuation), a partial `Claim` (a lower bound in `[cliff_time, end_time)` and a continuation), or a full `Claim` (a lower bound in `[end_time, recovery_time]`, where `Cancel` cannot pass). After `recovery_time` both a full `Claim` and a `Cancel` pass, so a spend there without a served redeemer loses certification; a served `Cancel` whose lower bound is not after `recovery_time` loses it too. Indexer errors other than 404 (rate limits, 5xx, network) abort verification instead of being read as "absent". Because `linear.ak`'s partial `Claim` enforces `length(continuations) >= k`, whenever a partial `Claim` produces more continuing outputs than matching inputs (ambiguous correspondence), the verifier does **not** attribute individual certification to those outputs. Arbitrary external `Script` credentials in `beneficiary`/`locker`/`revoker` still depend on those external scripts' own liveness; `batch_cert` rejects malformed hash lengths (`!= 28` bytes), `Script(cadence_vesting_hash)`, and `Script(own_policy_id)`.
 2. **Open-Source Fee Bypass:** Because `cadence_vesting` is open-source, someone can lock directly without calling `batch_cert` to avoid the flat ADA fee. Doing so forfeits on-chain lock certification, `BatchCert` lineage verification, and listing on the public unlock calendar — matching the open-source SaaS/certification moat of Streamflow and Sablier.
-3. **Batch Size Limit:** Cardano's 16 KB transaction size and Plutus execution budget bound how many schedules fit in one certified transaction (measured empirically in Phase 2/3, typically ~25–40 per tx). Larger CSV imports chunk automatically into sequential certified batches.
+3. **Batch Size Limit:** Cardano's 16 KB transaction size and Plutus execution budget bound how many schedules fit in one certified transaction. Measured on Yaci DevKit (Phase 2, `batch_cert` script attached inline): **20 ADA schedules in one tx = 9,307 bytes (57% of 16,384), fee 0.907 ADA, `MINT` redeemer 4,075,462 mem (29% of 14M) / 1,424,549,543 steps (14% of 10B)**. The off-chain `chunkSchedules` helper defaults to **20 schedules per batch**, leaving headroom for native-token bundles and Script credentials; larger CSV imports are split into sequential certified batches.
 4. **Pre-Release Library Notice:** `contracts-library` `v0.2.0` is pre-release and unaudited; Mainnet rollout requires a Guarded Mainnet cap + independent security audit.

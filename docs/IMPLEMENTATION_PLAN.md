@@ -117,6 +117,8 @@
 ### Design & UX Standards
 - Clean, neutral financial-tool UI (light-mode default, cool slate/white palette, crisp monospace hashes/dates, zero demo clutter in chrome, full responsive layout).
 - Zero Node-only imports in browser bundle (imports pure `cadence-off-chain` library built in Phase 2).
+  - `cadence-off-chain`'s root entry has no `node:*` imports, but `@meshsdk/core` still needs the standard browser polyfills for `crypto`, `stream`, `events` and `buffer` (e.g. `vite-plugin-node-polyfills`).
+  - Add a browser-bundle smoke check (production build that imports `CadenceContract` and derives the script hashes) before the Phase 4 exit gate.
 - Works with **ONE judge wallet (Lace or Eternl on Preprod)** AND displays verified Preprod data even before connecting a wallet.
 - Expose **`just frontend`** recipe in root `Justfile` + `frontend/.env.example` (single `NEXT_PUBLIC_BLOCKFROST_API_KEY` or `VITE_BLOCKFROST_API_KEY` supporting both standard Blockfrost Preprod and Demeter Blockfrost-R!).
 

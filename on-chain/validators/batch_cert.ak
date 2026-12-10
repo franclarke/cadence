@@ -30,20 +30,24 @@ validator batch_cert(
     // 1–2. One-shot: the seed is spent, and names the single token minted.
     expect list.any(tx.inputs, fn(i) { i.output_reference == seed_ref })
     let batch_id = crypto.blake2b_256(cbor.serialise(seed_ref))
-    expect [Pair(minted_name, 1)] =
-      tx.mint |> assets.tokens(own_policy_id) |> dict.to_pairs()
+    expect [Pair(minted_name, 1)] = tx.mint
+      |> assets.tokens(own_policy_id)
+      |> dict.to_pairs()
     expect minted_name == batch_id
 
     // 3. Settings: no new batches while paused.
-    let params = protocol_settings.read(tx, settings_policy, settings_token_name)
+    let params = protocol_settings.read(
+      tx,
+      settings_policy,
+      settings_token_name,
+    )
     expect !params.paused
 
     // 4. Every schedule output is a well-formed, fully funded lock.
-    let schedule_outputs =
-      list.filter(
-        tx.outputs,
-        fn(out) { out.address.payment_credential == vesting_cred },
-      )
+    let schedule_outputs = list.filter(
+      tx.outputs,
+      fn(out) { out.address.payment_credential == vesting_cred },
+    )
     let n = list.length(schedule_outputs)
     expect n >= 1
     expect
@@ -55,16 +59,16 @@ validator batch_cert(
       )
 
     // 5. The NFT sits in a single receipt output outside the vesting script.
-    expect [receipt] =
-      list.filter(
-        tx.outputs,
-        fn(out) { assets.quantity_of(out.value, own_policy_id, batch_id) > 0 },
-      )
+    expect [receipt] = list.filter(
+      tx.outputs,
+      fn(out) { assets.quantity_of(out.value, own_policy_id, batch_id) > 0 },
+    )
     expect receipt.address.payment_credential != vesting_cred
     expect receipt.reference_script == None
     expect InlineDatum(raw_receipt) = receipt.datum
-    expect BatchReceiptDatum { batch_id: receipt_id, schedule_count, creator }: BatchReceiptDatum =
-      raw_receipt
+    expect  
+        BatchReceiptDatum { batch_id: receipt_id, schedule_count, creator }: BatchReceiptDatum
+      = raw_receipt
     expect receipt_id == batch_id
     expect schedule_count == n
     expect is_valid_credential(creator, cadence_vesting_hash, own_policy_id)
@@ -75,22 +79,21 @@ validator batch_cert(
     // receipt, so the receipt's min-ada cannot double as the fee).
     let required_fee = n * params.fee_per_schedule_lovelace
     if required_fee > 0 {
-      let paid_fee =
-        list.foldl(
-          tx.outputs,
-          0,
-          fn(out, total) {
-            if out.address == params.treasury_address && out.address.payment_credential != vesting_cred && assets.quantity_of(
-              out.value,
-              own_policy_id,
-              batch_id,
-            ) == 0 {
-              total + assets.lovelace_of(out.value)
-            } else {
-              total
-            }
-          },
-        )
+      let paid_fee = list.foldl(
+        tx.outputs,
+        0,
+        fn(out, total) {
+          if out.address == params.treasury_address && out.address.payment_credential != vesting_cred && assets.quantity_of(
+            out.value,
+            own_policy_id,
+            batch_id,
+          ) == 0 {
+            total + assets.lovelace_of(out.value)
+          } else {
+            total
+          }
+        },
+      )
       paid_fee >= required_fee
     } else {
       True
@@ -115,19 +118,13 @@ fn is_certifiable(
   expect InlineDatum(raw) = out.datum
   expect d: CadenceDatum = raw
   let vesting = d.base.vesting
-  let revoker_ok =
-    when d.revoker is {
-      None -> True
-      Some(cred) ->
-        is_valid_credential(cred, cadence_vesting_hash, own_policy_id)
-    }
+  let revoker_ok = when d.revoker is {
+    None -> True
+    Some(cred) -> is_valid_credential(cred, cadence_vesting_hash, own_policy_id)
+  }
   and {
     d.batch_id == batch_id,
-    is_valid_credential(
-      d.base.beneficiary,
-      cadence_vesting_hash,
-      own_policy_id,
-    ),
+    is_valid_credential(d.base.beneficiary, cadence_vesting_hash, own_policy_id),
     is_valid_credential(d.base.locker, cadence_vesting_hash, own_policy_id),
     revoker_ok,
     d.base.start_time <= d.cliff_time,

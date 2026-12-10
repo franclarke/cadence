@@ -1,245 +1,304 @@
-import { getBundledValidators, hasBundledBlueprint } from "./contract.js";
+import { readFileSync } from "node:fs";
+
+import { deserializeAddress, type UTxO } from "@meshsdk/core";
+import type { Credential, VestedAsset } from "@contracts-library/meshjs";
+
+import { chunkSchedules, getBundledValidators, hasBundledBlueprint, type ScheduleInput } from "./cadence.js";
 import {
-  createGiftCardContractFromEnv,
+  type CadenceEnv,
+  createCadenceFromEnv,
+  createReadOnlyCadence,
   createWalletFromEnv,
-  DEPLOYMENT_FILE,
-  type GiftCardEnv,
+  deploymentFile,
   loadDeployment,
   loadEnv,
+  loadReadOnlyEnv,
+  type ReadOnlyEnv,
   resolveNetwork,
   saveDeployment,
   topupOnDevnet,
   waitForTx,
   waitUntil,
 } from "./node.js";
-import { launchSettings } from "./settings.js";
+import { type CadenceParams, decodeSettings, findSettingsUtxo, launchSettings } from "./settings.js";
 
-// Runnable entry point for `just dev` / `npm start` and the Settings and gift
-// card commands. It submits real transactions when the blueprint is bundled and
-// the required environment variables are present, and degrades to guidance
-// otherwise. The blueprint is bundled from ../blueprint/plutus.json before this
-// runs (the npm "pre" hooks call scripts/bundle-blueprint.mjs).
+// Runnable entry point for the off-chain Justfile recipes. It submits real
+// transactions when the blueprint is bundled and the environment is complete,
+// and degrades to guidance otherwise. `status` and `lineage` only read the
+// chain: they need a connection (INDEXER_URL, DEMETER_API_KEY or
+// BLOCKFROST_API_KEY) but no MNEMONIC. The deployment lives in
+// deployments/<network>.json (deployments/devnet.json on a local devnet).
 //
-//   npm start                                 # status: blueprint + env + settings
-//   npx tsx src/cli.ts settings-init [delayMs] # launch the Settings instance
-//   npx tsx src/cli.ts pause | unpause         # propose + apply the pause flag
-//   npx tsx src/cli.ts create <name> <lovelace>
-//   npx tsx src/cli.ts redeem <createTxHash>
+//   npx tsx src/cli.ts status
+//   npx tsx src/cli.ts settings-init [feeAda] [treasuryAddress] [applyDelayMs]
+//   npx tsx src/cli.ts pause | unpause
+//   npx tsx src/cli.ts create-batch <schedules.json>
+//   npx tsx src/cli.ts claim | revoke | cancel <txHash#index>
+//   npx tsx src/cli.ts lineage <batchId>
+
+const USAGE =
+  "Use: status | settings-init [feeAda] [treasury] [delayMs] | pause | unpause | " +
+  "create-batch <schedules.json> | claim|revoke|cancel <txHash#index> | lineage <batchId>";
 
 async function printStatus(): Promise<void> {
   if (!hasBundledBlueprint()) {
-    console.log("No blueprint bundled.");
-    console.log(
-      "Build the on-chain component first:  just -f ../on-chain/Justfile build",
-    );
+    console.log("No blueprint bundled. Build on-chain first: just -f ../on-chain/Justfile build");
     return;
   }
-
-  const { giftCard, redeem } = getBundledValidators();
+  const { vesting, batchCert, quorumAuth } = getBundledValidators();
   console.log("Bundled on-chain blueprint:");
-  console.log(`  gift_card (mint):  ${giftCard.length} hex chars`);
-  console.log(`  redeem    (spend): ${redeem.length} hex chars`);
-  console.log("");
+  console.log(`  cadence_vesting (spend):            ${vesting.length / 2} bytes`);
+  console.log(`  batch_cert      (mint):             ${batchCert.length / 2} bytes`);
+  console.log(`  quorum_auth     (withdraw+publish): ${quorumAuth.length / 2} bytes`);
 
-  const env = loadEnv();
+  const env = loadReadOnlyEnv();
   if (!env.ok) {
-    console.log("To submit transactions, set the following (see .env.example):");
+    console.log("To read the chain, set the following (see .env.example):");
     for (const key of env.missing) console.log(`  - ${key}`);
     return;
   }
-
-  const deployment = loadDeployment();
+  if (!(process.env.MNEMONIC ?? "").trim()) {
+    console.log("Read-only: set MNEMONIC to submit transactions (see .env.example).");
+  }
+  const path = deploymentFile(env.env);
+  const deployment = loadDeployment(path);
   if (deployment === null) {
-    console.log("Environment ready. No Settings instance yet; launch one with:");
-    console.log("  npx tsx src/cli.ts settings-init");
+    console.log(`Connection ready. No Settings instance in ${path} yet: \`just settings-init\`.`);
     return;
   }
-  const { settings } = await createGiftCardContractFromEnv({ env: env.env, deployment });
+  const { contract, settingsRef, provider } = await createReadOnlyCadence({
+    env: env.env,
+    deployment: deployment.settings,
+  });
+  const { vestingAddress, vestingHash, certPolicyId } = contract.getScripts();
+  console.log(`Deployment (${path}):`);
+  console.log(`  vesting hash:    ${vestingHash}`);
+  console.log(`  vesting address: ${vestingAddress}`);
+  console.log(`  cert policy:     ${certPolicyId}`);
   try {
-    const state = await settings.read();
-    console.log(`Settings: pause_protocol = ${state.paused}`);
-    if (state.pending) {
-      const at = new Date(state.pending.applyAfter).toISOString();
-      console.log(`  pending: pause_protocol = ${state.pending.paused} (apply after ${at})`);
+    const utxo = await findSettingsUtxo(provider, settingsRef);
+    if (utxo === undefined) throw new Error(`Settings UTxO not found at ${settingsRef.address}.`);
+    const { params, pending } = decodeSettings(utxo.output.plutusData!, env.env.networkId).state;
+    console.log(`Settings: ${describe(params)}`);
+    if (pending) {
+      console.log(`  pending: ${describe(pending.params)} (apply after ${new Date(pending.applyAfter).toISOString()})`);
     }
   } catch (err) {
     console.log(err instanceof Error ? err.message : String(err));
   }
 }
 
-function requireEnv(): GiftCardEnv {
+const describe = (p: CadenceParams) =>
+  `paused = ${p.paused}, fee = ${p.feePerScheduleLovelace} lovelace/schedule, treasury = ${p.treasuryAddress}`;
+
+function requireEnv(): CadenceEnv {
   if (!hasBundledBlueprint()) {
-    throw new Error(
-      "No blueprint bundled. Build on-chain first: " +
-        "just -f ../on-chain/Justfile build",
-    );
+    throw new Error("No blueprint bundled. Build on-chain first: just -f ../on-chain/Justfile build");
   }
   const env = loadEnv();
-  if (!env.ok) {
-    throw new Error(
-      `Missing required configuration: ${env.missing.join(", ")}. ` +
-        "See .env.example.",
-    );
-  }
+  if (!env.ok) throw new Error(`Missing configuration: ${env.missing.join(", ")}. See .env.example.`);
   return env.env;
+}
+
+function requireDeployment(env: ReadOnlyEnv) {
+  const path = deploymentFile(env);
+  const deployment = loadDeployment(path);
+  if (deployment === null) {
+    throw new Error(`No Settings instance (${path} missing). Run \`just settings-init\` first.`);
+  }
+  return deployment;
 }
 
 async function connect() {
   const env = requireEnv();
-  const deployment = loadDeployment();
-  if (deployment === null) {
-    throw new Error(
-      `No Settings instance (${DEPLOYMENT_FILE} missing). Launch one first: ` +
-        "npx tsx src/cli.ts settings-init",
-    );
-  }
-  return createGiftCardContractFromEnv({ env, deployment });
+  return createCadenceFromEnv({ env, deployment: requireDeployment(env).settings });
 }
 
-async function settingsInit(applyDelay: number): Promise<void> {
+async function settingsInit(feeAda: string, treasury: string | undefined, applyDelay: number) {
   const env = requireEnv();
   const { wallet, provider } = await createWalletFromEnv(env);
-
-  // On a local devnet, top the wallet up from the faucet so a fresh wallet has
-  // funds + collateral. Amount is in ADA. No-op (and not needed) on Blockfrost.
   const address = await wallet.getChangeAddress();
   if (await topupOnDevnet(provider, address, "10000")) {
     console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
   }
-
+  const params: CadenceParams = {
+    paused: false,
+    feePerScheduleLovelace: BigInt(Math.round(Number(feeAda) * 1_000_000)),
+    treasuryAddress: treasury ?? address,
+  };
   const { built, deployment } = await launchSettings({
     provider,
     wallet,
     network: await resolveNetwork(env, provider),
+    params,
     applyDelay,
   });
   await built.sign();
   await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, address);
-  saveDeployment(deployment);
-
-  console.log("Settings launched with pause_protocol = false.");
-  console.log(`  tx: ${txHash}`);
-  console.log(`  saved to ${DEPLOYMENT_FILE}; gift cards are bound to it.`);
+  await waitForTx(provider, built.txHash, address);
+  const path = deploymentFile(env);
+  saveDeployment({ settings: deployment }, path);
+  console.log(`Settings launched: ${describe(params)}`);
+  console.log(`  tx: ${built.txHash}`);
+  console.log(`  saved to ${path}`);
 }
 
 async function setPaused(paused: boolean): Promise<void> {
   const { settings, provider, wallet } = await connect();
   const address = await wallet.getChangeAddress();
-
-  // The settings validator rejects a proposal that doesn't change the value.
   const state = await settings.read();
-  if (state.paused === paused && state.pending === null) {
-    console.log(`Already pause_protocol = ${paused}; nothing to do.`);
+  if (state.params.paused === paused && state.pending === null) {
+    console.log(`Already paused = ${paused}; nothing to do.`);
     return;
   }
-
   let applyAfter: number;
-  if (state.pending?.paused === paused) {
+  if (state.pending?.params.paused === paused) {
     applyAfter = state.pending.applyAfter;
-    console.log(`pause_protocol = ${paused} is already proposed; applying it.`);
+    console.log(`paused = ${paused} is already proposed; applying it.`);
   } else {
     const proposal = await settings.proposePaused(paused);
     await proposal.built.sign();
     await proposal.built.submit();
-    const proposeTx = proposal.built.txHash;
-    console.log(`Proposed pause_protocol = ${paused}.`);
-    console.log(`  tx: ${proposeTx}`);
-    await waitForTx(provider, proposeTx, address);
+    console.log(`Proposed paused = ${paused}.\n  tx: ${proposal.built.txHash}`);
+    await waitForTx(provider, proposal.built.txHash, address);
     applyAfter = proposal.applyAfter;
   }
-
   console.log(`Waiting until ${new Date(applyAfter).toISOString()} to apply it…`);
   await waitUntil(provider, applyAfter);
-
   const apply = await settings.apply();
   await apply.sign();
   await apply.submit();
-  const applyTx = apply.txHash;
-  await waitForTx(provider, applyTx, address);
-  console.log(`Applied: pause_protocol = ${paused}.`);
-  console.log(`  tx: ${applyTx}`);
+  await waitForTx(provider, apply.txHash, address);
+  console.log(`Applied: paused = ${paused}.\n  tx: ${apply.txHash}`);
 }
 
-async function create(tokenName: string, lovelace: string): Promise<void> {
+/** A credential from `{kind, hash}` or a bech32 address (its payment part). */
+function credential(value: unknown): Credential {
+  if (typeof value === "string") {
+    const { pubKeyHash, scriptHash } = deserializeAddress(value);
+    return scriptHash ? { kind: "script", hash: scriptHash } : { kind: "key", hash: pubKeyHash };
+  }
+  const c = value as Credential;
+  if ((c?.kind === "key" || c?.kind === "script") && typeof c.hash === "string") return c;
+  throw new Error(`Not a credential: ${JSON.stringify(value)}`);
+}
+
+const time = (value: unknown) => (typeof value === "number" ? value : Date.parse(String(value)));
+
+/**
+ * Schedules file: a JSON array of
+ * `{ beneficiary, locker, revoker?, startTime, cliffTime, endTime, recoveryTime,
+ *    vesting: [{ unit: "lovelace" | policyId+assetName, total: "<integer>" }] }`,
+ * credentials as bech32 addresses or `{ kind, hash }`, times as POSIX ms or ISO.
+ */
+function readSchedules(path: string): ScheduleInput[] {
+  const raw = JSON.parse(readFileSync(path, "utf-8")) as Record<string, unknown>[];
+  return raw.map((s) => ({
+    beneficiary: credential(s.beneficiary),
+    locker: credential(s.locker),
+    revoker: s.revoker === undefined || s.revoker === null ? null : credential(s.revoker),
+    startTime: time(s.startTime),
+    cliffTime: time(s.cliffTime),
+    endTime: time(s.endTime),
+    recoveryTime: time(s.recoveryTime),
+    vesting: (s.vesting as { unit: string; total: string | number }[]).map(
+      (a): VestedAsset => ({
+        policyId: a.unit === "lovelace" ? "" : a.unit.slice(0, 56),
+        assetName: a.unit === "lovelace" ? "" : a.unit.slice(56),
+        total: BigInt(a.total),
+      }),
+    ),
+  }));
+}
+
+async function createBatch(path: string): Promise<void> {
+  const schedules = readSchedules(path);
+  if (schedules.length === 0) throw new Error("A batch needs at least one schedule");
   const { contract, wallet, provider } = await connect();
-
   const address = await wallet.getChangeAddress();
-  const topped = await topupOnDevnet(provider, address, "10000"); // 10,000 ADA
-  if (topped) console.log(`Funded ${address.slice(0, 20)}… from the devnet faucet.`);
-
-  const built = await contract.createGiftCard(tokenName, { lovelace: BigInt(lovelace) });
-  await built.sign(); // the wallet signs
-  await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, address);
-
-  console.log(`Gift card "${tokenName}" created.`);
-  console.log(`  tx: ${txHash}`);
-  console.log("Redeem it with:");
-  console.log(`  npx tsx src/cli.ts redeem ${txHash}`);
-}
-
-async function redeem(createTxHash: string): Promise<void> {
-  const { contract, provider, wallet } = await connect();
-
-  const giftCardUtxo = await contract.getGiftCardUtxo(createTxHash);
-  if (giftCardUtxo === undefined) {
-    throw new Error(
-      `No gift-card UTxO (output with an inline datum) found in tx ${createTxHash}.`,
+  // One certified batch per chunk (spec §8: 20 schedules per transaction),
+  // each built after the previous one is on chain so it sees fresh UTxOs.
+  const batches = chunkSchedules(schedules);
+  for (const [i, schedules] of batches.entries()) {
+    const progress = batches.length > 1 ? `[${i + 1}/${batches.length}] ` : "";
+    const { built, batchId, requiredFeeLovelace, paidFeeLovelace } = await contract.createCertifiedBatch(schedules);
+    await built.sign();
+    await built.submit();
+    await waitForTx(provider, built.txHash, address);
+    console.log(`${progress}Certified batch ${batchId} (${schedules.length} schedules)`);
+    console.log(
+      `  tx: ${built.txHash} (${built.tx.length / 2} bytes, treasury fee ${paidFeeLovelace} lovelace, ${requiredFeeLovelace} required)`,
     );
   }
+}
 
-  const built = await contract.redeemGiftCard(giftCardUtxo);
+async function scheduleUtxo(provider: { fetchUTxOs(hash: string, index?: number): Promise<UTxO[]> }, ref: string) {
+  const [txHash, index] = ref.split("#");
+  const utxo = (await provider.fetchUTxOs(txHash!)).find((u) => u.input.outputIndex === Number(index));
+  if (!utxo) throw new Error(`UTxO ${ref} not found`);
+  return utxo;
+}
+
+async function spendSchedule(action: "claim" | "revoke" | "cancel", ref: string): Promise<void> {
+  const { contract, wallet, provider } = await connect();
+  const utxo = await scheduleUtxo(provider, ref);
+  const { built } =
+    action === "claim"
+      ? await contract.claimSchedule(utxo)
+      : action === "revoke"
+        ? await contract.revokeSchedule(utxo)
+        : await contract.cancelSchedule(utxo);
   await built.sign();
   await built.submit();
-  const { txHash } = built;
-  await waitForTx(provider, txHash, await wallet.getChangeAddress());
+  await waitForTx(provider, built.txHash, await wallet.getChangeAddress());
+  console.log(`${action} submitted.\n  tx: ${built.txHash}`);
+}
 
-  console.log("Gift card redeemed; assets released to your wallet.");
-  console.log(`  tx: ${txHash}`);
+async function lineage(batchId: string): Promise<void> {
+  if (!hasBundledBlueprint()) {
+    throw new Error("No blueprint bundled. Build on-chain first: just -f ../on-chain/Justfile build");
+  }
+  const env = loadReadOnlyEnv();
+  if (!env.ok) throw new Error(`Missing configuration: ${env.missing.join(", ")}. See .env.example.`);
+  const { contract } = await createReadOnlyCadence({
+    env: env.env,
+    deployment: requireDeployment(env.env).settings,
+  });
+  const result = await contract.fetchBatchLineage(batchId);
+  console.log(JSON.stringify(result, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2));
 }
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
-
+  const needArg = (n: number) => {
+    if (args.length < n) throw new Error(`${command}: missing argument. ${USAGE}`);
+  };
   switch (command) {
     case undefined:
     case "status":
-      await printStatus();
-      break;
+      return printStatus();
     case "settings-init": {
-      const delay = Number(args[0] ?? "0");
-      if (!Number.isSafeInteger(delay) || delay < 0) {
-        throw new Error("usage: settings-init [applyDelayMs]");
-      }
-      await settingsInit(delay);
-      break;
+      const delay = Number(args[2] ?? "0");
+      if (!Number.isSafeInteger(delay) || delay < 0) throw new Error("applyDelayMs must be a whole number");
+      return settingsInit(args[0] ?? "2", args[1] || undefined, delay);
     }
     case "pause":
-      await setPaused(true);
-      break;
+      return setPaused(true);
     case "unpause":
-      await setPaused(false);
-      break;
-    case "create":
-      if (args.length < 2) {
-        throw new Error("usage: create <tokenName> <lovelace>");
-      }
-      await create(args[0]!, args[1]!);
-      break;
-    case "redeem":
-      if (args.length < 1) {
-        throw new Error("usage: redeem <createTxHash>");
-      }
-      await redeem(args[0]!);
-      break;
+      return setPaused(false);
+    case "create-batch":
+      needArg(1);
+      return createBatch(args[0]!);
+    case "claim":
+    case "revoke":
+    case "cancel":
+      needArg(1);
+      return spendSchedule(command, args[0]!);
+    case "lineage":
+      needArg(1);
+      return lineage(args[0]!);
     default:
-      throw new Error(
-        `Unknown command "${command}". ` +
-          "Use: status | settings-init | pause | unpause | create | redeem",
-      );
+      throw new Error(`Unknown command "${command}". ${USAGE}`);
   }
 }
 

@@ -1,21 +1,26 @@
-# Off-chain component (MeshJS + contracts-library, beta) — GiftCard gated by
-# the Settings protocol's pause flag
+# Off-chain component (MeshJS + contracts-library) — Cadence certified vesting
 # Part of cadence
 #
 # @meshsdk/core is pinned exactly in package.json, within the Mesh 2 peer
-# range of @contracts-library/meshjs, whose Settings parts src/settings.ts
-# builds with a Mesh TxBuilder. Since 1.9.2, MeshWallet caches the wallet's
-# UTxOs for 10 s; a submit clears that cache as long as the wallet and the
-# contracts share one provider object (see src/node.ts). Otherwise a
-# transaction built right after another one spends UTxOs that one already
-# spent ("Unknown transaction input"). Re-run the devnet integration test
-# before bumping either package.
+# range of @contracts-library/meshjs, whose Settings, Smart Wallet and
+# authorization parts the builders in src/ compose with a Mesh TxBuilder.
+# MeshWallet caches the wallet's UTxOs for 10 s; a submit clears that cache as
+# long as the wallet and the contracts share one provider object (see
+# src/node.ts). Re-run the devnet integration test before bumping either
+# package.
+#
+# Transactions go to the local devnet when INDEXER_URL is set in ../.env, else
+# to Demeter (DEMETER_API_KEY) or Blockfrost (BLOCKFROST_API_KEY) on
+# CARDANO_NETWORK (default preprod). MNEMONIC is needed to submit; status and
+# lineage only read the chain. The deployment is saved per network in
+# deployments/<network>.json (deployments/devnet.json on a local devnet).
+#
+# Every CLI recipe goes through `npm run start`, whose `prestart` hook bundles
+# ../blueprint/plutus.json into src/blueprint.generated.ts first, so the
+# recipes work from a clean checkout.
 
 # Install dependencies only when needed — node_modules is missing, or
-# package.json changed since the last install. Keeps repeat runs fast and quiet
-# (no npm output at all when deps are already up to date).
-#`--no-fund --no-audit --loglevel=error` trims npm's noise when it does run.
-# Delete node_modules (or `just clean`) to force a fresh install.
+# package.json changed since the last install.
 _install:
     @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
 
@@ -23,38 +28,49 @@ _install:
 build: _install
     @npm run --silent build
 
+# Unit tests, plus the Yaci DevKit E2E suite when INDEXER_URL is set.
 test: _install
     @npm run --silent test
 
-# Status: the loaded blueprint, env readiness and the current Settings value.
-dev: _install
-    npm run start
+# Status: the bundled blueprint, env readiness, script hashes and Settings.
+status: _install
+    @npm run --silent start -- status
 
-# Launch the Settings instance (pause_protocol = false), owned by your wallet's
-# key, and save it to settings.json. Gift cards are bound to it. <delay> is the
-# minimum ms between proposing a change and applying it.
-settings-init delay="0": _install
-    npx tsx src/cli.ts settings-init {{delay}}
+# Launch the Cadence Settings instance (paused = false), owned by your wallet's
+# key, and save it to deployments/<network>.json. <fee_ada> per schedule goes to
+# <treasury> (default: your wallet). <delay> is the minimum ms between
+# proposing a change and applying it.
+settings-init fee_ada="2" treasury="" delay="0": _install
+    @npm run --silent start -- settings-init {{fee_ada}} "{{treasury}}" {{delay}}
 
-# Pause the protocol: propose pause_protocol = true, then apply it.
+# Pause new certified batches (claims keep working): propose, then apply.
 pause: _install
-    npx tsx src/cli.ts pause
+    @npm run --silent start -- pause
 
-# Unpause the protocol: propose pause_protocol = false, then apply it.
+# Resume new certified batches: propose, then apply.
 unpause: _install
-    npx tsx src/cli.ts unpause
+    @npm run --silent start -- unpause
 
-# Create a gift card: mint a token and lock <lovelace> at the script address.
-# Submits to the local devnet if one is running (INDEXER_URL in ../.env), else
-# to Demeter (needs DEMETER_API_KEY). Needs MNEMONIC either way — see
-# .env.example.
-create token lovelace: _install
-    npx tsx src/cli.ts create {{token}} {{lovelace}}
+# Certify a batch of schedules described in a JSON file (see src/cli.ts).
+create-batch file: _install
+    @npm run --silent start -- create-batch {{file}}
 
-# Redeem the gift card produced by the create transaction <txhash>. Fails while
-# the protocol is paused.
-redeem txhash: _install
-    npx tsx src/cli.ts redeem {{txhash}}
+# Claim the vested share of the schedule UTxO <ref> (txHash#index).
+claim ref: _install
+    @npm run --silent start -- claim {{ref}}
+
+# Revoke the schedule UTxO <ref>: the beneficiary keeps what is owed in a
+# frozen continuation; the unvested rest returns to your wallet.
+revoke ref: _install
+    @npm run --silent start -- revoke {{ref}}
+
+# Recover what is left of the schedule UTxO <ref> after its recovery_time.
+cancel ref: _install
+    @npm run --silent start -- cancel {{ref}}
+
+# Verify a batch's on-chain lineage from its BatchCert mint.
+lineage batch_id: _install
+    @npm run --silent start -- lineage {{batch_id}}
 
 clean:
     @rm -rf node_modules dist

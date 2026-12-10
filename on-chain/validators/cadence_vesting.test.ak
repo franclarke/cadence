@@ -1,11 +1,10 @@
 use aiken/fuzz
 use aiken/interval
 use cadence_test_helpers.{
-  ada, beneficiary_key, cadence_hash, cliff, end, frozen,
-  key_output, locker_key, other_stake_key, out_ref, params, recovery, revocable,
-  revoker_key, schedule, script_input, script_output, smart_wallet_script,
-  start, token_policy, tx_after, tx_between, usdm, value_of, with_settings,
-  with_smart_wallet,
+  ada, beneficiary_key, cadence_hash, cliff, end, frozen, key_output, locker_key,
+  other_stake_key, out_ref, params, recovery, revocable, revoker_key, schedule,
+  script_input, script_output, smart_wallet_script, start, token_policy,
+  tx_after, tx_between, usdm, value_of, with_settings, with_smart_wallet,
 }
 use cadence_types.{CadenceDatum, CadenceRedeemer, Cancel, Claim, Revoke}
 use cadence_vesting
@@ -106,8 +105,11 @@ test claim_succeeds_while_paused() {
 }
 
 test claim_by_smart_wallet_beneficiary() {
-  let base = VestingDatum { ..revocable().base, beneficiary: Script(smart_wallet_script) }
-  let d = CadenceDatum { ..revocable(), base: base }
+  let base = VestingDatum {
+    ..revocable().base,
+    beneficiary: Script(smart_wallet_script),
+  }
+  let d = CadenceDatum { ..revocable(), base }
   let input = script_input(d, lovelace(1000), 0)
   spend(
     d,
@@ -125,7 +127,12 @@ test claim_on_frozen_continuation_partial() {
   spend(
     f,
     Claim,
-    tx_after(1600, [input], [script_output(f, lovelace(100))], [beneficiary_key]),
+    tx_after(
+      1600,
+      [input],
+      [script_output(f, lovelace(100))],
+      [beneficiary_key],
+    ),
   )
 }
 
@@ -135,18 +142,17 @@ test claim_on_frozen_continuation_partial() {
 test revoke_crossing_cliff_blocks_pre_cliff_claim() fail {
   let orig = revocable()
   let f = frozen(orig, [ada(600)], 1600)
-  let revoked_ok =
-    spend(
-      orig,
-      Revoke,
-      tx_between(
-        1400,
-        1600,
-        [script_input(orig, lovelace(1000), 0)],
-        [script_output(f, lovelace(600)), refund(400)],
-        [revoker_key],
-      ),
-    )
+  let revoked_ok = spend(
+    orig,
+    Revoke,
+    tx_between(
+      1400,
+      1600,
+      [script_input(orig, lovelace(1000), 0)],
+      [script_output(f, lovelace(600)), refund(400)],
+      [revoker_key],
+    ),
+  )
   expect revoked_ok
   // Attempting a partial claim at 1450 (before original cliff 1500) MUST fail.
   let remainder = 600 - vested_quantity(600, start, 1600, 1450)
@@ -167,29 +173,27 @@ test revoke_crossing_cliff_blocks_pre_cliff_claim() fail {
 test revoke_crossing_cliff_then_full_claim() {
   let orig = revocable()
   let f = frozen(orig, [ada(600)], 1600)
-  let revoked_ok =
-    spend(
-      orig,
-      Revoke,
-      tx_between(
-        1400,
-        1600,
-        [script_input(orig, lovelace(1000), 0)],
-        [script_output(f, lovelace(600)), refund(400)],
-        [revoker_key],
-      ),
-    )
-  let claimed_ok =
-    spend(
-      f,
-      Claim,
-      tx_after(
-        1600,
-        [script_input(f, lovelace(600), 0)],
-        [key_output(beneficiary_key, lovelace(600))],
-        [beneficiary_key],
-      ),
-    )
+  let revoked_ok = spend(
+    orig,
+    Revoke,
+    tx_between(
+      1400,
+      1600,
+      [script_input(orig, lovelace(1000), 0)],
+      [script_output(f, lovelace(600)), refund(400)],
+      [revoker_key],
+    ),
+  )
+  let claimed_ok = spend(
+    f,
+    Claim,
+    tx_after(
+      1600,
+      [script_input(f, lovelace(600), 0)],
+      [key_output(beneficiary_key, lovelace(600))],
+      [beneficiary_key],
+    ),
+  )
   revoked_ok && claimed_ok
 }
 
@@ -246,11 +250,11 @@ test claim_without_finite_lower_bound() fail {
     Claim,
     Transaction {
       ..tx_after(
-          0,
-          [input],
-          [key_output(beneficiary_key, lovelace(1000))],
-          [beneficiary_key],
-        ),
+        0,
+        [input],
+        [key_output(beneficiary_key, lovelace(1000))],
+        [beneficiary_key],
+      ),
       validity_range: interval.before(end + 10),
     },
   )
@@ -276,7 +280,12 @@ test claim_cliff_before_start() fail {
   spend(
     d,
     Claim,
-    tx_after(1700, [input], [script_output(d, lovelace(300))], [beneficiary_key]),
+    tx_after(
+      1700,
+      [input],
+      [script_output(d, lovelace(300))],
+      [beneficiary_key],
+    ),
   )
 }
 
@@ -494,9 +503,7 @@ test revoke_multi_asset_drops_settled_asset() {
     revoke_tx(
       1700,
       [input],
-      [
-        script_output(frozen(d, [usdm(1400)], 1700), value_of(1_500_000, 1400)),
-      ],
+      [script_output(frozen(d, [usdm(1400)], 1700), value_of(1_500_000, 1400))],
     ),
   )
 }
@@ -532,12 +539,16 @@ fn revoke_scenario() -> Fuzzer<(Int, Int)> {
 
 fn expected_owed(upper: Int, input_qty: Int) -> Int {
   let d = rounding_schedule()
-  let unvested =
-    if upper < d.cliff_time {
-      1_000_003
-    } else {
-      1_000_003 - vested_quantity(1_000_003, d.base.start_time, d.base.end_time, upper)
-    }
+  let unvested = if upper < d.cliff_time {
+    1_000_003
+  } else {
+    1_000_003 - vested_quantity(
+      1_000_003,
+      d.base.start_time,
+      d.base.end_time,
+      upper,
+    )
+  }
   if input_qty > unvested {
     input_qty - unvested
   } else {
@@ -549,23 +560,16 @@ fn revoke_with_owed(upper: Int, input_qty: Int, delta: Int) -> Bool {
   let d = rounding_schedule()
   let owed = expected_owed(upper, input_qty)
   let input = script_input(d, lovelace(input_qty), 0)
-  let frozen_end =
-    if upper > d.cliff_time {
-      upper
-    } else {
-      d.cliff_time + 1
-    }
-  let outputs =
-    if owed == 0 {
-      []
-    } else {
-      [
-        script_output(
-          frozen(d, [ada(owed)], frozen_end),
-          lovelace(owed + delta),
-        ),
-      ]
-    }
+  let frozen_end = if upper > d.cliff_time {
+    upper
+  } else {
+    d.cliff_time + 1
+  }
+  let outputs = if owed == 0 {
+    []
+  } else {
+    [script_output(frozen(d, [ada(owed)], frozen_end), lovelace(owed + delta))]
+  }
   spend(d, Revoke, revoke_tx(upper, [input], outputs))
 }
 
@@ -579,13 +583,12 @@ fn owing_scenario() -> Fuzzer<(Int, Int)> {
   fuzz.int_between(d.cliff_time, d.base.end_time - 1)
     |> fuzz.and_then(
         fn(upper) {
-          let unvested =
-            1_000_003 - vested_quantity(
-              1_000_003,
-              d.base.start_time,
-              d.base.end_time,
-              upper,
-            )
+          let unvested = 1_000_003 - vested_quantity(
+            1_000_003,
+            d.base.start_time,
+            d.base.end_time,
+            upper,
+          )
           fuzz.int_between(unvested + 1, 1_050_000)
             |> fuzz.map(fn(input_qty) { (upper, input_qty) })
         },
@@ -602,47 +605,44 @@ test prop_s4_revoke_underpaid((upper, input_qty) via owing_scenario()) fail {
 test lifecycle_usdm_min_ada_claim_revoke_claim() {
   let d = schedule([usdm(10_000)], Some(VerificationKey(revoker_key)))
   // Step 1: partial Claim of 5_000 USDM at cliff (1500), keeping 2 ADA min-UTxO.
-  let c1 =
-    spend(
-      d,
-      Claim,
-      tx_after(
-        cliff,
-        [script_input(d, value_of(2_000_000, 10_000), 0)],
-        [
-          script_output(d, value_of(2_000_000, 5_000)),
-          key_output(beneficiary_key, value_of(1_500_000, 5_000)),
-        ],
-        [beneficiary_key],
-      ),
-    )
+  let c1 = spend(
+    d,
+    Claim,
+    tx_after(
+      cliff,
+      [script_input(d, value_of(2_000_000, 10_000), 0)],
+      [
+        script_output(d, value_of(2_000_000, 5_000)),
+        key_output(beneficiary_key, value_of(1_500_000, 5_000)),
+      ],
+      [beneficiary_key],
+    ),
+  )
   // Step 2: Revoke at 1800 (unvested = 2_000 USDM, owed = 5_000 - 2_000 = 3_000 USDM).
   let f = frozen(d, [usdm(3_000)], 1800)
-  let r1 =
-    spend(
-      d,
-      Revoke,
-      revoke_tx(
-        1800,
-        [script_input(d, value_of(2_000_000, 5_000), 0)],
-        [
-          script_output(f, value_of(1_500_000, 3_000)),
-          key_output(revoker_key, value_of(2_000_000, 2_000)),
-        ],
-      ),
-    )
+  let r1 = spend(
+    d,
+    Revoke,
+    revoke_tx(
+      1800,
+      [script_input(d, value_of(2_000_000, 5_000), 0)],
+      [
+        script_output(f, value_of(1_500_000, 3_000)),
+        key_output(revoker_key, value_of(2_000_000, 2_000)),
+      ],
+    ),
+  )
   // Step 3: Beneficiary claims full frozen 3_000 USDM + min-ADA at 1800.
-  let c2 =
-    spend(
-      f,
-      Claim,
-      tx_after(
-        1800,
-        [script_input(f, value_of(1_500_000, 3_000), 0)],
-        [key_output(beneficiary_key, value_of(1_500_000, 3_000))],
-        [beneficiary_key],
-      ),
-    )
+  let c2 = spend(
+    f,
+    Claim,
+    tx_after(
+      1800,
+      [script_input(f, value_of(1_500_000, 3_000), 0)],
+      [key_output(beneficiary_key, value_of(1_500_000, 3_000))],
+      [beneficiary_key],
+    ),
+  )
   c1 && r1 && c2
 }
 
@@ -741,7 +741,10 @@ test s6_locker_hijack() fail {
   revoke_with_frozen(
     CadenceDatum {
       ..frozen(revocable(), [ada(700)], 1700),
-      base: VestingDatum { ..frozen_base(), locker: VerificationKey(revoker_key) },
+      base: VestingDatum {
+        ..frozen_base(),
+        locker: VerificationKey(revoker_key),
+      },
     },
   )
 }
@@ -794,11 +797,10 @@ test s7_revoke_at_end_time() fail {
 /// S8: continuation keeps the script but redirects staking rewards.
 test s8_stake_credential_hijack() fail {
   let input = script_input(revocable(), lovelace(1000), 0)
-  let hijacked =
-    Output {
-      ..script_output(frozen(revocable(), [ada(700)], 1700), lovelace(700)),
-      address: from_script(cadence_hash) |> with_delegation_key(other_stake_key),
-    }
+  let hijacked = Output {
+    ..script_output(frozen(revocable(), [ada(700)], 1700), lovelace(700)),
+    address: from_script(cadence_hash) |> with_delegation_key(other_stake_key),
+  }
   spend(revocable(), Revoke, revoke_tx(1700, [input], [hijacked, refund(300)]))
 }
 
@@ -862,17 +864,18 @@ test revoke_frozen_continuation_twice() fail {
 
 test revoke_non_inline_datum() fail {
   let input = script_input(revocable(), lovelace(1000), 0)
-  let hashed =
-    Input { ..input, output: Output { ..input.output, datum: DatumHash(#"00") } }
+  let hashed = Input {
+    ..input,
+    output: Output { ..input.output, datum: DatumHash(#"00") },
+  }
   spend(revocable(), Revoke, revoke_tx(cliff - 100, [hashed], [refund(1000)]))
 }
 
 test revoke_malformed_schedule() fail {
-  let d =
-    CadenceDatum {
-      ..revocable(),
-      base: VestingDatum { ..revocable().base, recovery_time: end },
-    }
+  let d = CadenceDatum {
+    ..revocable(),
+    base: VestingDatum { ..revocable().base, recovery_time: end },
+  }
   let input = script_input(d, lovelace(1000), 0)
   spend(d, Revoke, revoke_tx(cliff - 100, [input], [refund(1000)]))
 }
