@@ -141,9 +141,10 @@ Parameters: none (stateless logic, identical deployment ergonomy to `linear_vest
      - `input_qty_i = assets.quantity_of(own_input.value, asset.policy, asset.name)`
      - `owed_i = if input_qty_i > unvested_i { input_qty_i - unvested_i } else { 0 }`
    - Build `frozen_vesting = filter_map(datum.base.vesting, owed_i > 0 -> VestedAsset { policy, name, total: owed_i })`. (Filtering preserves strict ascending `(policy, name)` order, so `bundle_well_formed(frozen_vesting)` holds automatically.)
-6. **Frozen continuation check:**
-   - **Case A (`frozen_vesting == []`):** All `owed_i == 0` (revoked before cliff, or beneficiary already claimed 100% of vested funds). No continuation output is required; the revoker may reclaim all remaining assets.
-   - **Case B (`frozen_vesting != []`):** Require **at least 1 continuing output** `out` in `tx.outputs` satisfying ALL of:
+6. **Frozen continuation check (unambiguous 1-to-1 lineage):**
+   - Let `script_outputs` = all outputs in `tx.outputs` whose `address.payment_credential == own_input.address.payment_credential`.
+   - **Case A (`frozen_vesting == []`):** All `owed_i == 0` (revoked before cliff, or beneficiary already claimed 100% of vested funds). Require `script_outputs == []` (no stray schedule outputs may be created); the revoker may reclaim all remaining assets.
+   - **Case B (`frozen_vesting != []`):** Require **exactly 1 output** `[out] = script_outputs` satisfying ALL of:
      - `out.address == own_input.address` (exact payment **and** stake credential),
      - `out.reference_script == None`,
      - `out.datum == InlineDatum(expected_frozen_datum)` where:
@@ -151,9 +152,9 @@ Parameters: none (stateless logic, identical deployment ergonomy to `linear_vest
        - `expected_frozen_datum.base.locker == datum.base.locker`,
        - `expected_frozen_datum.base.recovery_time == datum.base.recovery_time`,
        - `expected_frozen_datum.base.start_time == datum.base.start_time`,
-       - `expected_frozen_datum.base.end_time == max(datum.base.start_time + 1, upper_now)` (ensures `start < end < recovery_time` and `vested == total` immediately upon next `Claim` once `lower_bound >= frozen.end_time`),
+       - `expected_frozen_datum.base.end_time == max(datum.cliff_time + 1, upper_now)` (preserves `start <= cliff < end < recovery_time`, never pulls forward the original cliff, and reaches 100% claimable once `lower_bound >= frozen.end_time`),
        - `expected_frozen_datum.base.vesting == frozen_vesting`,
-       - `expected_frozen_datum.cliff_time == datum.base.start_time`,
+       - `expected_frozen_datum.cliff_time == datum.cliff_time` (preserves original cliff!),
        - `expected_frozen_datum.revoker == None` (cannot be revoked a second time!),
        - `expected_frozen_datum.batch_id == datum.batch_id`,
      - `is_clean(out, frozen_vesting)` (only ADA and assets in `frozen_vesting`),
@@ -189,15 +190,15 @@ Rules:
      - `expect InlineDatum(raw) = out.datum`,
      - `expect d: CadenceDatum = raw`,
      - `expect d.batch_id == batch_id`,
-     - **Closes `COLD-02`:** `expect d.base.start_time <= d.cliff_time && d.cliff_time < d.base.end_time && d.base.end_time < d.base.recovery_time`,
+     - **Closes `COLD-02`:** `expect d.base.start_time <= d.cliff_time && d.cliff_time < d.base.end_time && d.base.end_time < d.base.recovery_time`, AND every credential (`beneficiary`, `locker`, optional `revoker`, and `creator` on the receipt) MUST have a valid 28-byte hash and MUST NOT be `Script(cadence_vesting_hash)` or `Script(own_policy_id)` (neither exposes a withdraw handler).
      - **Closes `CREA-01`:** `expect list.length(d.base.vesting) >= 1 && linear.bundle_well_formed(d.base.vesting)` and every `asset.total > 0`,
-     - **Closes `CREA-02`:** `expect is_clean(out, d.base.vesting)` AND for every `asset` in `d.base.vesting`: `assets.quantity_of(out.value, asset.policy, asset.name) >= asset.total`.
+     - **Closes `CREA-02`:** `expect is_clean(out, d.base.vesting)` (which also enforces `out.reference_script == None`) AND for every `asset` in `d.base.vesting`: `assets.quantity_of(out.value, asset.policy, asset.name) >= asset.total`.
 5. **Validate `BatchCert` receipt output:**
    - Exactly 1 output in `tx.outputs` holds `(own_policy_id, batch_id, 1)`, and its `address.payment_credential != Script(cadence_vesting_hash)` (guaranteeing `BatchCert` is NEVER placed inside a vesting UTxO!).
    - That output carries `InlineDatum(BatchReceiptDatum { batch_id, schedule_count: N, creator })` where `authorization.is_authorized(creator, tx.extra_signatories, tx.withdrawals)`.
-6. **Collect exact protocol fee:**
+6. **Collect exact protocol fee (anti-double-counting):**
    - `required_fee = N * params.fee_per_schedule_lovelace`.
-   - If `required_fee > 0`: require total lovelace sent to `params.treasury_address` across `tx.outputs` is `>= required_fee` (and not a `cadence_vesting` output).
+   - If `required_fee > 0`: require total lovelace sent to `params.treasury_address` across `tx.outputs` — strictly excluding any `cadence_vesting` output and any output carrying the `BatchCert` NFT `(own_policy_id, batch_id)` — is `>= required_fee`.
 
 ---
 
@@ -234,7 +235,7 @@ Rules:
 
 ## 8. Trust Boundaries & Honest Limitations
 
-1. **Lineage-Based Certification:** Anyone can send an uncertified UTxO to `cadence_vesting`'s script address directly (open ledger). Certification guarantees are verified by **on-chain lineage**: a schedule is certified iff its originating creation transaction minted `BatchCert(datum.batch_id)` under the canonical `batch_cert` policy (and subsequent UTxOs descended via `Claim` or `Revoke`). The public audit UI checks this lineage directly against Preprod (Blockfrost / Demeter).
+1. **Lineage-Based Certification:** Anyone can send an uncertified UTxO to `cadence_vesting`'s script address directly (open ledger). Certification guarantees are verified by **on-chain lineage**: the off-chain verifier authenticates the exact original schedule outpoints created in the canonical `BatchCert(batch_id)` mint transaction (verifying `BatchReceiptDatum` on that mint tx, not a later moved receipt), propagates certification across unambiguous `Revoke` (0-or-1 script output) and 1-to-1 `Claim` continuations, and treats full `Claim` and `Cancel` as terminal. Because `linear.ak`'s partial `Claim` enforces `length(continuations) >= k`, whenever a partial `Claim` produces more continuing outputs than matching inputs (ambiguous correspondence), the verifier does **not** attribute individual certification to those outputs. Arbitrary external `Script` credentials in `beneficiary`/`locker`/`revoker` still depend on those external scripts' own liveness; `batch_cert` rejects malformed hash lengths (`!= 28` bytes), `Script(cadence_vesting_hash)`, and `Script(own_policy_id)`.
 2. **Open-Source Fee Bypass:** Because `cadence_vesting` is open-source, someone can lock directly without calling `batch_cert` to avoid the flat ADA fee. Doing so forfeits on-chain lock certification, `BatchCert` lineage verification, and listing on the public unlock calendar — matching the open-source SaaS/certification moat of Streamflow and Sablier.
 3. **Batch Size Limit:** Cardano's 16 KB transaction size and Plutus execution budget bound how many schedules fit in one certified transaction (measured empirically in Phase 2/3, typically ~25–40 per tx). Larger CSV imports chunk automatically into sequential certified batches.
 4. **Pre-Release Library Notice:** `contracts-library` `v0.2.0` is pre-release and unaudited; Mainnet rollout requires a Guarded Mainnet cap + independent security audit.

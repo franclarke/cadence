@@ -1,7 +1,7 @@
 # On-chain component (Aiken + contracts-library, beta)
 # Part of cadence
 #
-# The Settings validator the gift card reads is not built here: it ships
+# The Settings validator batch_cert reads is not built here: it ships
 # precompiled in @contracts-library/meshjs. Deploy and update it from the
 # off-chain component (from the project root):
 #   just -f off-chain/Justfile settings-init

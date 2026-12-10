@@ -21,5 +21,3 @@ against: if the code and the spec disagree, one of them is wrong.
 - [`cadence.md`](cadence.md): **Cadence** — cliff-capable, opt-in pro-rata
   revocable token vesting with on-chain batch lock certification (`batch_cert`),
   `Settings`-governed fees, and `Smart Wallet` M-of-N treasury integration.
-- [`giftcard.md`](giftcard.md): original `cardano-init` worked example (to be
-  removed once replaced by Cadence in Phase 1).

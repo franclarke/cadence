@@ -23,4 +23,10 @@ name = "input-output-hk/contracts-library-aiken"
 version = "v0.2.0"
 source = "github"
 
+# Property tests (`via` fuzzers); same version contracts-library-aiken uses.
+[[dependencies]]
+name = "aiken-lang/fuzz"
+version = "v3.0.0"
+source = "github"
+
 [config]
