@@ -14,10 +14,10 @@
 
 ### Concrete Tasks
 1. **Align `contracts-library-aiken` to `v0.2.0`** in `on-chain/aiken.toml` (matching `@contracts-library/meshjs@0.2.0` in `off-chain/package.json`).
-2. **Switch default network to `preprod`** in `.env` (`CARDANO_NETWORK=preprod`) and `off-chain/.env.example` (documenting `BLOCKFROST_API_KEY` / `DEMETER_API_KEY` clearly for judges).
+2. **Switch default network to `preprod`** in `.env` (`CARDANO_NETWORK=preprod`) and `off-chain/.env.example` (documenting `BLOCKFROST_API_KEY` / `DEMETER_API_KEY` clearly for anyone running it).
 3. **Remove `--passWithNoTests`** from `off-chain/package.json` `"test"` script (`"test": "vitest run"`).
 4. **Verify Yaci DevKit runner (Windows + Docker Desktop / WSL2):**
-   - Remember `devnet/scripts/devnet-test.sh` runs on Linux x64 / macOS arm64 (which also matches the judges' Linux evaluation server).
+   - Remember `devnet/scripts/devnet-test.sh` runs on Linux x64 / macOS arm64.
    - Install `@bloxbean/yaci-devkit@0.12` inside WSL2 (or verify Docker distribution) and run a baseline `just build` + `CARDANO_INIT_REQUIRE_DEVNET=1 just test` so we know Yaci boots cleanly on this machine.
 5. **Preprod Prerequisites (parallel user action):**
    - Ensure Lace/Eternl wallet is on **Preprod** funded with tADA from the official faucet.
@@ -121,17 +121,17 @@
 - Zero Node-only imports in browser bundle (imports pure `cadence-off-chain` library built in Phase 2).
   - `cadence-off-chain`'s root entry has no `node:*` imports, but `@meshsdk/core` still needs the standard browser polyfills for `crypto`, `stream`, `events` and `buffer` (e.g. `vite-plugin-node-polyfills`).
   - Add a browser-bundle smoke check (production build that imports `CadenceContract` and derives the script hashes) before the Phase 4 exit gate.
-- Works with **ONE judge wallet (Lace or Eternl on Preprod)** AND displays verified Preprod data even before connecting a wallet.
+- Works with **ONE wallet (Lace or Eternl on Preprod)** AND displays verified Preprod data even before connecting a wallet.
 - Expose **`just frontend`** recipe in root `Justfile` + `frontend/.env.example` (single `NEXT_PUBLIC_BLOCKFROST_API_KEY` or `VITE_BLOCKFROST_API_KEY` supporting both standard Blockfrost Preprod and Demeter Blockfrost-R!).
   - As built: the key (`DEMETER_API_KEY`, `BLOCKFROST_API_KEY` or `VITE_BLOCKFROST_API_KEY`) is read only by the Vite dev/preview server, which proxies a fixed allow-list of Preprod routes at same-origin `/api/preprod/`; `envPrefix` is `CADENCE_PUBLIC_`, so no key is inlined into the bundle (see `frontend/README.md`).
 
-### Exact 4 Views (Matching the 90-Second Judge Demo)
+### Exact 4 Views (Matching the 90-Second Demo)
 1. **Public Unlock Calendar & Lineage Audit (`/batch/[batchId]` — default landing view shows our live Preprod demo batch):**
    - Verifies `BatchCert` NFT mint tx lineage directly against Preprod.
    - Displays total locked vs vested vs claimed, unlock timeline bar, explicit `cliff_time` & `recovery_time` badges, `revocable` status badge, and clickable Preprod explorer links for every tx.
    - CSV export of unlock schedule.
 2. **Create Certified Batch (`/create`):**
-   - Presets (*Team Grant w/ Cliff + Revocable*, *Investor Lockup Irrevocable*, *Contractor Vesting*, or CSV upload) + 1-click **"Judge Quick Demo (2 Schedules to My Wallet)"** pre-filling 1 short-cliff ready schedule + 1 future-cliff revocable schedule so any judge with 1 Lace/Eternl wallet runs the entire lifecycle in 2 minutes!
+   - Presets (*Team Grant w/ Cliff + Revocable*, *Investor Lockup Irrevocable*, *Contractor Vesting*, or CSV upload) + 1-click **"Quick Demo (2 Schedules to My Wallet)"** pre-filling 1 short-cliff ready schedule + 1 future-cliff revocable schedule so anyone with 1 Lace/Eternl wallet runs the entire lifecycle in 2 minutes!
    - Displays live flat fee read directly from on-chain `Settings` UTxO before signing.
 3. **My Schedules — Claim & Fair Revoke (`/manage`):**
    - Lists schedules where connected wallet is `beneficiary` or `revoker`/`locker`.
@@ -151,7 +151,7 @@ Passed. The app was verified with live Preprod data on desktop and at 375 px. A 
 
 ## Phase 5 — Hardening, Upstream Spec Draft & Clean-Clone Rehearsal (`H+56 → H+64`)
 
-1. Write **`docs/UPSTREAM_CLIFF_PROPOSAL.md`**: crisp upstream-style additive specification for adding optional `cliff` support to `input-output-hk/contracts-library` (not submitted as an external PR during hackathon — cleanly bundled in our repo for judges).
+1. Write **`docs/UPSTREAM_CLIFF_PROPOSAL.md`**: crisp upstream-style additive specification for adding optional `cliff` support to `input-output-hk/contracts-library` (not submitted as an external PR during hackathon — bundled in this repo).
 2. **Final Independent Security & Code Audit (`gpt-6.2-sol`):** full diff review of `on-chain/`, `off-chain/`, and `frontend/` checking for zero hardcoded secrets, zero leftover `giftcard` artifacts, zero AI slop, and 100% invariant coverage.
 3. **Clean-Clone Rehearsal:** Clone `https://github.com/franclarke/cadence` into a fresh empty folder, run:
    - `just build`
@@ -193,7 +193,7 @@ The rehearsal cloned `main` from GitHub into an empty folder and fast-forwarded 
 
 Cut strictly in this order — **NEVER cut Phase 1 Revoke security tests, Yaci E2E, or clean `just build`/`just test`/`just frontend`**:
 
-1. **First cut (if behind at H+48):** CSV bulk upload in frontend (keep form + 1-click Judge 2-Schedule preset).
+1. **First cut (if behind at H+48):** CSV bulk upload in frontend (keep form + 1-click 2-schedule preset).
 2. **Second cut (if behind at H+44):** Live Preprod UI button for 2-of-3 `Smart Wallet` signing (keep full 2-of-3 `Smart Wallet` revocation proven in Yaci E2E + Preprod CLI script with confirmed tx hash linked in `/audit`!).
 3. **Third cut (if `Settings` codec causes unexpected snag at H+24):** Fall back to immutable `fee_per_schedule_lovelace` + `treasury_address` parameters in `batch_cert` while keeping `Settings` for `paused` exactly as scaffolded.
 4. **Never cut:** `cadence_vesting` (`Claim` w/ cliff + `Cancel` + `Revoke` w/ all 6 fixes), `batch_cert` (Issue #93 lock certification), `aiken check` property & negative tests, Yaci E2E tests, live Preprod demo batch, and 1-wallet `just frontend`.

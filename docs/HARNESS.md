@@ -51,7 +51,7 @@ This document captures the exact development harness, agent roles, TDD workflow,
 
 ```text
 Role: Senior Aiken / MeshJS TDD Engineer.
-Workspace: C:\Users\franc\.t3\projects\cardanohackathon\cadence
+Workspace: the repository root
 Source of Truth: Read `AGENTS.md`, `spec/cadence.md`, and `docs/IMPLEMENTATION_PLAN.md` BEFORE editing any file.
 
 Task: Implement Phase <N> — <exact module/feature>.
@@ -68,7 +68,7 @@ Strict TDD requirements:
 
 ```text
 Role: Adversarial Cardano / eUTxO Security Auditor & Code Reviewer (read-only).
-Workspace: C:\Users\franc\.t3\projects\cardanohackathon\cadence
+Workspace: the repository root
 Spec: Compare the implementation against `spec/cadence.md` and `AGENTS.md`.
 
 Audit Scope: <list exact files / git diff range>.
@@ -93,8 +93,8 @@ Deliverable: Findings grouped by severity (Critical / High / Medium / Low) with 
   ```powershell
   $env:Path = "C:\Program Files\Git\usr\bin;C:\Program Files\Git\bin;$env:Path;C:\Program Files\Docker\Docker\resources\bin;$env:USERPROFILE\.aiken\bin;$env:USERPROFILE\.cargo\bin;$env:LOCALAPPDATA\Microsoft\WinGet\Links"
   ```
-- **Yaci DevKit on Windows:** The npm CLI `@bloxbean/yaci-devkit` targets Linux x64 and macOS arm64. Run `CARDANO_INIT_REQUIRE_DEVNET=1 just test` inside **WSL2** (with Docker Desktop's WSL2 integration enabled) or via the Docker Yaci DevKit container — this also mirrors the judges' isolated Linux test environment.
+- **Yaci DevKit on Windows:** The npm CLI `@bloxbean/yaci-devkit` targets Linux x64 and macOS arm64. Run `CARDANO_INIT_REQUIRE_DEVNET=1 just test` inside **WSL2** (with Docker Desktop's WSL2 integration enabled) or via the Docker Yaci DevKit container.
 - **Git safety:**
-  - Always commit inside `C:\Users\franc\.t3\projects\cardanohackathon\cadence` (`origin` = `https://github.com/franclarke/cadence.git`, branch `main`).
+  - Always commit inside the repository root (`origin` = `https://github.com/franclarke/cadence.git`, branch `main`).
   - Never commit `off-chain/.env`, `frontend/.env.local`, or mnemonics.
   - Keep commit messages concise and conventional (`feat:`, `test:`, `fix:`, `docs:`, `chore:`).

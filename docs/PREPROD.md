@@ -63,3 +63,12 @@ The configuration outputs are each at index `#0` of their launch transactions. [
 - Two quorum members revoked the contributor schedule. Its beneficiary kept 10.000680 tADA in an irrevocable continuation and 19.999320 tADA returned to the refund address. [Revoke](https://preprod.cexplorer.io/tx/862de5524a68db64e4101c9edc69d6b5851796ca7848b8ef3575fae84d19463c)
 
 The transaction and address indexes can update at different times. If `lineage` has only the batch creation immediately after a confirmed spend, retry after the index updates. For stake script registration, check the latest registration action. Demeter can show `active: false` for a registered script with no delegated stake.
+
+## Browser run with Lace
+
+The same lifecycle, run from the web app (`just frontend`) with one Lace wallet on Preprod. These transactions are not in the deployment record, because the installer did not create them.
+
+- Batch ID `40df9c7aa985a749462a57427f9afe0e26922add4759cc6525999bc95a8d653f`, opened at `/batch/40df9c7aa985a749462a57427f9afe0e26922add4759cc6525999bc95a8d653f` in the app.
+- Two 5 tADA schedules to the same wallet, with a 4 tADA fee. [Create](https://preprod.cexplorer.io/tx/abc304b856dd4a5262f55a461dc45069e4053a826597d0838ac7a81b96fed553)
+- 2.500304 tADA released from the first schedule. [Claim](https://preprod.cexplorer.io/tx/68392eabf7a2f6063379c0c479c9c56aa35ce96ffbb8176a705a3c1e9826a095)
+- The second schedule revoked before its cliff: all 5 tADA returned and nothing was owed. [Revoke](https://preprod.cexplorer.io/tx/c60196453b99278bec12db8538db3c86ca0d15c25549d320d54913d0d37d4e19)
