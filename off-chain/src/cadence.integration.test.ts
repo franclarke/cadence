@@ -421,7 +421,7 @@ type Party = { wallet: MeshWallet; address: string; key: Credential };
 
   it("2. certifies a batch of 3 schedules, pays 6 ADA to the treasury, and verifies lineage", async () => {
     t0 = adminCadence.alignedTime(await chainTime(provider));
-    const { built, batchId, feeLovelace, requiredFeeLovelace, certPolicyId } = await adminCadence.createCertifiedBatch([
+    const { built, batchId, feeLovelace, requiredFeeLovelace, certPolicyId, datums } = await adminCadence.createCertifiedBatch([
       // Irrevocable investor with a cliff.
       schedule({ startTime: t0, cliffTime: t0 + 30 * SECOND, revoker: null, vesting: [ada(20n * ADA)] }),
       // Revocable contributor with a cliff, short so it can be revoked mid-way.
@@ -450,6 +450,13 @@ type Party = { wallet: MeshWallet; address: string; key: Credential };
 
     const schedules = await schedulesOf(txHash, adminCadence);
     expect(schedules).toHaveLength(3);
+    for (const [index, datum] of datums.entries()) {
+      const builtOutput = built.outputs.find((o) => o.label === `schedule:${index}`);
+      expect(builtOutput).toBeDefined();
+      const onChain = schedules.find((u) => u.input.outputIndex === builtOutput?.outputIndex);
+      expect(onChain?.output.plutusData).toBeDefined();
+      expect(decodeCadenceDatum(onChain!.output.plutusData!)).toEqual(datum);
+    }
     for (const u of schedules) expect(u.output.amount.some((a) => a.unit === certPolicyId + batchId)).toBe(false);
     expect(quantityOf(schedules[2]!, tokenUnit)).toBe(1000n);
     batchA = { txHash, batchId, schedules, datums: schedules.map((u) => decodeCadenceDatum(u.output.plutusData!)) };

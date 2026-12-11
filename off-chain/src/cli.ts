@@ -20,6 +20,7 @@ import {
   waitForTx,
   waitUntil,
 } from "./node.js";
+import { describeDemo, runPreprodDemo } from "./preprod-demo.js";
 import { type CadenceParams, decodeSettings, findSettingsUtxo, launchSettings } from "./settings.js";
 
 // Runnable entry point for the off-chain Justfile recipes. It submits real
@@ -35,10 +36,11 @@ import { type CadenceParams, decodeSettings, findSettingsUtxo, launchSettings } 
 //   npx tsx src/cli.ts create-batch <schedules.json>
 //   npx tsx src/cli.ts claim | revoke | cancel <txHash#index>
 //   npx tsx src/cli.ts lineage <batchId>
+//   npx tsx src/cli.ts preprod-demo      (Preprod only; resumable, see docs/PREPROD.md)
 
 const USAGE =
   "Use: status | settings-init [feeAda] [treasury] [delayMs] | pause | unpause | " +
-  "create-batch <schedules.json> | claim|revoke|cancel <txHash#index> | lineage <batchId>";
+  "create-batch <schedules.json> | claim|revoke|cancel <txHash#index> | lineage <batchId> | preprod-demo";
 
 async function printStatus(): Promise<void> {
   if (!hasBundledBlueprint()) {
@@ -84,7 +86,11 @@ async function printStatus(): Promise<void> {
       console.log(`  pending: ${describe(pending.params)} (apply after ${new Date(pending.applyAfter).toISOString()})`);
     }
   } catch (err) {
-    console.log(err instanceof Error ? err.message : String(err));
+    console.log(redactCredentials(err instanceof Error ? err.message : String(err)));
+  }
+  if (deployment.preprodDemo) {
+    console.log("Preprod installation (preprod-demo):");
+    for (const line of describeDemo(deployment.preprodDemo)) console.log(line);
   }
 }
 
@@ -297,12 +303,23 @@ async function main(): Promise<void> {
     case "lineage":
       needArg(1);
       return lineage(args[0]!);
+    case "preprod-demo":
+      return runPreprodDemo((line) => console.log(redactCredentials(line)));
     default:
       throw new Error(`Unknown command "${command}". ${USAGE}`);
   }
 }
 
+function redactCredentials(message: string): string {
+  const secrets = [process.env.DEMETER_API_KEY, process.env.BLOCKFROST_API_KEY, process.env.MNEMONIC];
+  for (const secret of secrets) {
+    const value = secret?.trim();
+    if (value) message = message.split(value).join("[redacted]");
+  }
+  return message;
+}
+
 main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
+  console.error(redactCredentials(err instanceof Error ? err.message : String(err)));
   process.exit(1);
 });

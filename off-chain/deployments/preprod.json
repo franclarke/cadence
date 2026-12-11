@@ -1,0 +1,266 @@
+{
+  "preprodDemo": {
+    "version": 1,
+    "network": "preprod",
+    "explorers": {
+      "cardanoscanTx": "https://preprod.cardanoscan.io/transaction/",
+      "cexplorerTx": "https://preprod.cexplorer.io/tx/"
+    },
+    "operator": {
+      "note": "Demo operator: members A, B and C are CIP-1852 accounts 0, 1, 2 of one Preprod test mnemonic (A is the funded primary wallet). They show the 2-of-3 mechanics, not independent custody.",
+      "primaryAddress": "addr_test1qpw7rsrffp6lqf6uawqe323nny0v3lh6v9rl79e50rrpyc3xa26m8ygfnzvwmma44thcuajc85mvldhka98lynh4h2jq867gcd",
+      "members": [
+        {
+          "role": "A",
+          "derivation": "m/1852'/1815'/0'/0/0",
+          "keyHash": "5de1c0694875f0275ceb8198aa33991ec8fefa6147ff173478c61262"
+        },
+        {
+          "role": "B",
+          "derivation": "m/1852'/1815'/1'/0/0",
+          "keyHash": "554f2252c889249b6f113fdcd71da3114120d300b9e53acc7574a7d2"
+        },
+        {
+          "role": "C",
+          "derivation": "m/1852'/1815'/2'/0/0",
+          "keyHash": "26c76fd8d9a949eabad0e619b92f97f571024d91f70be992208a013b"
+        }
+      ],
+      "threshold": 2
+    },
+    "scripts": {
+      "settingsPolicyId": "7191d10ae5091b0d6934f6b4f4d2dbb9a083442536306cf27858453f",
+      "settingsAddress": "addr_test1wpcer5g2u5y3krtfxnmtfaxjmwu6pq6yy5mrqm8j0pvy20ccvjlfu",
+      "vestingHash": "bef1f7b88116ce9ef3bccd1b409bc1d72fefd2104a36b4c44de3a9e4",
+      "vestingAddress": "addr_test1wzl0raacsytva8hnhnx3ksymc8tjlm7jzp9rddxyfh36neqdmxa6c",
+      "certPolicyId": "aaf174498f5eb8d6f353d69e7edd86ca7bd4139ab9f1adb7767201b9",
+      "governanceScriptHash": "92c7f95d12e8cf1174068eced390bfbc21f226a8cd5b05f263520670",
+      "walletConfigPolicyId": "fc85943be76135622985b4e41071302200a5fa069c2b2059c94dfe32",
+      "walletHash": "27bf78bb5eff840015fcb498a8e1044afe0ea0fe0035a4cdeb77e828",
+      "walletAddress": "addr_test1wqnm779mtmlcgqq4lj6f328pq390ur4qlcqrtfxdadm7s2q283dt5",
+      "feeCapHash": "328dcc5129899b51e460a5596eb7b582aa5442aa045e951f5bf08f99",
+      "quorumAuthHash": "8a73b141cdd4119eb9ea7d414af31dfbb74400b3076ea8378081cc68"
+    },
+    "steps": {
+      "settings": {
+        "status": "confirmed",
+        "txHash": "ae3595175cb5369103bd7ccc07a201d8e0697acf4de5799988a7bb7947b56771",
+        "validUntil": 1796949115000,
+        "signedAt": "2026-12-11T00:22:13.414Z",
+        "submittedAt": "2026-12-11T00:22:13.665Z",
+        "confirmedAt": "2026-12-11T00:22:45.178Z"
+      },
+      "governance": {
+        "status": "confirmed",
+        "txHash": "f8ff96a08da630c65981638778637ec8ed1d202b7cc212c69652eb1c8169a35b",
+        "validUntil": 1796949163000,
+        "signedAt": "2026-12-11T00:22:46.410Z",
+        "submittedAt": "2026-12-11T00:22:46.650Z",
+        "confirmedAt": "2026-12-11T00:22:59.597Z"
+      },
+      "walletConfig": {
+        "status": "confirmed",
+        "txHash": "78fcf68618e38de54bf1728becac64eadcfd36ace4a2233ac87894e407bd5492",
+        "validUntil": 1796949176000,
+        "signedAt": "2026-12-11T00:23:00.618Z",
+        "submittedAt": "2026-12-11T00:23:00.900Z",
+        "confirmedAt": "2026-12-11T00:23:07.829Z"
+      },
+      "smartWallet": {
+        "status": "confirmed",
+        "txHash": "ceaa1abf88f4cd9ae5f937b0f89b9e9812f9a86749c7dc5537a90838e1d99b1d",
+        "validUntil": 1796949184000,
+        "signedAt": "2026-12-11T00:23:09.298Z",
+        "submittedAt": "2026-12-11T00:23:09.604Z",
+        "confirmedAt": "2026-12-11T00:23:22.868Z"
+      },
+      "batch": {
+        "status": "confirmed",
+        "txHash": "eaf769e69b0570070205ac0147ad24eb650aed5bcfc9ff7286f44e4433b7908b",
+        "validUntil": 1796949196000,
+        "signedAt": "2026-12-11T00:23:24.719Z",
+        "submittedAt": "2026-12-11T00:23:24.962Z",
+        "confirmedAt": "2026-12-11T00:23:43.718Z"
+      },
+      "claim": {
+        "status": "confirmed",
+        "txHash": "11962aebc582f9d5b0f550950e62e60e7becc25cee7d339a7e6bac0534afb095",
+        "validUntil": 1796949215000,
+        "signedAt": "2026-12-11T00:23:45.143Z",
+        "submittedAt": "2026-12-11T00:23:45.386Z",
+        "confirmedAt": "2026-12-11T00:24:10.051Z"
+      },
+      "revoke": {
+        "status": "confirmed",
+        "txHash": "862de5524a68db64e4101c9edc69d6b5851796ca7848b8ef3575fae84d19463c",
+        "validUntil": 1796948949000,
+        "signedAt": "2026-12-11T00:24:12.020Z",
+        "submittedAt": "2026-12-11T00:24:12.281Z",
+        "confirmedAt": "2026-12-11T00:24:19.242Z"
+      }
+    },
+    "walletConfig": {
+      "deployment": {
+        "seedUtxo": {
+          "txHash": "b470e9db0d60b4520a141b9b995e87e445bdf25ecb67e1e4e8dea55511619263",
+          "outputIndex": 0
+        },
+        "auth": {
+          "kind": "script",
+          "hash": "92c7f95d12e8cf1174068eced390bfbc21f226a8cd5b05f263520670"
+        },
+        "applyDelay": 0
+      },
+      "config": {
+        "members": [
+          "5de1c0694875f0275ceb8198aa33991ec8fefa6147ff173478c61262",
+          "554f2252c889249b6f113fdcd71da3114120d300b9e53acc7574a7d2",
+          "26c76fd8d9a949eabad0e619b92f97f571024d91f70be992208a013b"
+        ],
+        "threshold": 2
+      },
+      "governanceCredential": {
+        "kind": "script",
+        "hash": "92c7f95d12e8cf1174068eced390bfbc21f226a8cd5b05f263520670"
+      }
+    },
+    "batch": {
+      "batchId": "add9bdb579ec4343db6c3ee821431b5089283bc2fde7c4d035c30b83665206c0",
+      "txHash": "eaf769e69b0570070205ac0147ad24eb650aed5bcfc9ff7286f44e4433b7908b",
+      "receiptRef": "eaf769e69b0570070205ac0147ad24eb650aed5bcfc9ff7286f44e4433b7908b#3",
+      "schedules": [
+        {
+          "label": "investor-cliff-irrevocable",
+          "ref": "eaf769e69b0570070205ac0147ad24eb650aed5bcfc9ff7286f44e4433b7908b#0",
+          "beneficiary": {
+            "kind": "key",
+            "hash": "5de1c0694875f0275ceb8198aa33991ec8fefa6147ff173478c61262"
+          },
+          "locker": {
+            "kind": "script",
+            "hash": "8a73b141cdd4119eb9ea7d414af31dfbb74400b3076ea8378081cc68"
+          },
+          "revoker": null,
+          "startTime": 1796948596000,
+          "cliffTime": 1799540596000,
+          "endTime": 1828484596000,
+          "recoveryTime": 1831076596000,
+          "vesting": [
+            {
+              "unit": "lovelace",
+              "total": "10000000"
+            }
+          ]
+        },
+        {
+          "label": "contributor-revocable",
+          "ref": "eaf769e69b0570070205ac0147ad24eb650aed5bcfc9ff7286f44e4433b7908b#1",
+          "beneficiary": {
+            "kind": "key",
+            "hash": "5de1c0694875f0275ceb8198aa33991ec8fefa6147ff173478c61262"
+          },
+          "locker": {
+            "kind": "script",
+            "hash": "8a73b141cdd4119eb9ea7d414af31dfbb74400b3076ea8378081cc68"
+          },
+          "revoker": {
+            "kind": "script",
+            "hash": "8a73b141cdd4119eb9ea7d414af31dfbb74400b3076ea8378081cc68"
+          },
+          "startTime": 1791764596000,
+          "cliffTime": 1794356596000,
+          "endTime": 1807316596000,
+          "recoveryTime": 1809908596000,
+          "vesting": [
+            {
+              "unit": "lovelace",
+              "total": "30000000"
+            }
+          ]
+        },
+        {
+          "label": "ready-to-claim",
+          "ref": "eaf769e69b0570070205ac0147ad24eb650aed5bcfc9ff7286f44e4433b7908b#2",
+          "beneficiary": {
+            "kind": "key",
+            "hash": "5de1c0694875f0275ceb8198aa33991ec8fefa6147ff173478c61262"
+          },
+          "locker": {
+            "kind": "script",
+            "hash": "8a73b141cdd4119eb9ea7d414af31dfbb74400b3076ea8378081cc68"
+          },
+          "revoker": {
+            "kind": "script",
+            "hash": "8a73b141cdd4119eb9ea7d414af31dfbb74400b3076ea8378081cc68"
+          },
+          "startTime": 1794356596000,
+          "cliffTime": 1796343796000,
+          "endTime": 1802132596000,
+          "recoveryTime": 1804724596000,
+          "vesting": [
+            {
+              "unit": "lovelace",
+              "total": "20000000"
+            }
+          ]
+        }
+      ]
+    },
+    "claim": {
+      "scheduleRef": "eaf769e69b0570070205ac0147ad24eb650aed5bcfc9ff7286f44e4433b7908b#2",
+      "validFrom": 1796948615000,
+      "claimedLovelace": "6666715",
+      "continuationRef": "11962aebc582f9d5b0f550950e62e60e7becc25cee7d339a7e6bac0534afb095#0"
+    },
+    "revoke": {
+      "scheduleRef": "eaf769e69b0570070205ac0147ad24eb650aed5bcfc9ff7286f44e4433b7908b#1",
+      "upperNow": 1796948949000,
+      "signers": [
+        "5de1c0694875f0275ceb8198aa33991ec8fefa6147ff173478c61262",
+        "554f2252c889249b6f113fdcd71da3114120d300b9e53acc7574a7d2"
+      ],
+      "frozenRef": "862de5524a68db64e4101c9edc69d6b5851796ca7848b8ef3575fae84d19463c#0",
+      "frozenVesting": [
+        {
+          "unit": "lovelace",
+          "total": "10000680"
+        }
+      ],
+      "refundAddress": "addr_test1qpw7rsrffp6lqf6uawqe323nny0v3lh6v9rl79e50rrpyc3xa26m8ygfnzvwmma44thcuajc85mvldhka98lynh4h2jq867gcd",
+      "refund": {
+        "lovelace": "19999320"
+      }
+    }
+  },
+  "settings": {
+    "seedUtxo": {
+      "txHash": "f4c7c0059f7f31cbd7499720ddabd8bd622437bf78cb82aec55c3282c66371e9",
+      "outputIndex": 0
+    },
+    "authKeyHash": "5de1c0694875f0275ceb8198aa33991ec8fefa6147ff173478c61262",
+    "applyDelay": 0
+  },
+  "smartWallet": {
+    "config": {
+      "seedUtxo": {
+        "txHash": "b470e9db0d60b4520a141b9b995e87e445bdf25ecb67e1e4e8dea55511619263",
+        "outputIndex": 0
+      },
+      "auth": {
+        "kind": "script",
+        "hash": "92c7f95d12e8cf1174068eced390bfbc21f226a8cd5b05f263520670"
+      },
+      "applyDelay": 0
+    },
+    "seedUtxo": {
+      "txHash": "b470e9db0d60b4520a141b9b995e87e445bdf25ecb67e1e4e8dea55511619263",
+      "outputIndex": 1
+    },
+    "walletTokenName": "57414c4c4554",
+    "admin": {
+      "kind": "script",
+      "hash": "92c7f95d12e8cf1174068eced390bfbc21f226a8cd5b05f263520670"
+    },
+    "maxFee": 5000000
+  }
+}

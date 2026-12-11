@@ -6,12 +6,15 @@ import {
   pubKeyAddress,
   resolveNativeScriptHash,
   serializeAddressObj,
+  serializeData,
   serializeRewardAddress,
   withdrawal,
 } from "@meshsdk/core";
+import { settingsDatumToData, walletConfigToData } from "@contracts-library/meshjs";
 import { describe, expect, it } from "vitest";
 
 import {
+  decodeWalletConfig,
   DEFAULT_MAX_FEE,
   findWalletUtxo,
   governanceAuthorizerParts,
@@ -27,6 +30,7 @@ import {
   type SmartWalletDeployment,
   smartWalletScripts,
   WALLET_TOKEN_NAME,
+  walletConfigRef,
 } from "./smart-wallet.js";
 
 const DEPLOYMENT: SmartWalletDeployment = {
@@ -182,24 +186,44 @@ describe("governanceAuthorizerParts", () => {
 describe("isStakeScriptRegistered", () => {
   const HASH = "55".repeat(28);
   const path = `accounts/${serializeRewardAddress(HASH, true, 0)}`;
-  const fetcher = (answer: () => unknown) => {
+  const historyPath = `${path}/registrations?count=1&order=desc`;
+  const fetcher = (answer: (p: string) => unknown) => {
     const seen: string[] = [];
     return {
       seen,
       fetcher: {
         get: async (p: string) => {
           seen.push(p);
-          return answer();
+          return answer(p);
         },
       } as unknown as IFetcher,
     };
   };
 
-  it("reads Blockfrost/Demeter's `active` flag from the script's reward account", async () => {
-    const on = fetcher(() => ({ active: true }));
+  it("uses the latest registration event even when Demeter reports an inactive account", async () => {
+    const on = fetcher((p) => (p === path ? { active: false } : [{ action: "registered" }]));
     expect(await isStakeScriptRegistered(on.fetcher, HASH, 0)).toBe(true);
-    expect(on.seen).toEqual([path]);
-    expect(await isStakeScriptRegistered(fetcher(() => ({ active: false })).fetcher, HASH, 0)).toBe(false);
+    expect(on.seen).toEqual([path, historyPath]);
+    const off = fetcher((p) => (p === path ? { active: true } : [{ action: "deregistered" }]));
+    expect(await isStakeScriptRegistered(off.fetcher, HASH, 0)).toBe(false);
+  });
+
+  it("uses the account flag when the indexer lacks the registration endpoint", async () => {
+    const legacy = fetcher((p) => {
+      if (p === path) return { active: true };
+      throw meshError(404);
+    });
+    expect(await isStakeScriptRegistered(legacy.fetcher, HASH, 0)).toBe(true);
+  });
+
+  it("reports indexer failures and malformed registration responses", async () => {
+    const bad = fetcher((p) => (p === path ? { active: false } : [{ action: "unknown" }]));
+    await expect(isStakeScriptRegistered(bad.fetcher, HASH, 0)).rejects.toThrow(/registration history/);
+    const rateLimited = fetcher((p) => {
+      if (p === path) return { active: false };
+      throw meshError(429);
+    });
+    await expect(isStakeScriptRegistered(rateLimited.fetcher, HASH, 0)).rejects.toBe(meshError(429));
   });
 
   it("is undefined when the API omits `active` (Yaci Store)", async () => {
@@ -234,7 +258,7 @@ describe("isStakeScriptRegistered", () => {
 
 describe("registerGovernanceScript", () => {
   it("builds nothing when the governance script is already registered", async () => {
-    const provider = { get: async () => ({ active: true }) } as never;
+    const provider = { get: async (p: string) => (p.includes("/registrations?") ? [] : { active: true }) } as never;
     const result = await registerGovernanceScript({
       provider,
       wallet: {} as never,
@@ -293,9 +317,9 @@ describe("launchSmartWallet under a governance credential", () => {
     // cleanly right into TxBuilder's fetchProtocolParameters.
     let checkedStake = false;
     const mockProvider = {
-      get: async () => {
+      get: async (p: string) => {
         checkedStake = true;
-        return { active: true };
+        return p.includes("/registrations?") ? [] : { active: true };
       },
       fetchProtocolParameters: async () => { throw new Error("REACHED_BUILDER_BUILD"); },
     } as never;
@@ -385,5 +409,24 @@ describe("launchSmartWallet under a governance credential", () => {
     };
     offline.addUTxOs([cached]);
     expect(await findWalletUtxo(offline, scripts)).toEqual(cached);
+  });
+});
+
+describe("decodeWalletConfig", () => {
+  const config = { members: ["aa".repeat(28), "bb".repeat(28), "cc".repeat(28)], threshold: 2 };
+  const datum = (current: Parameters<typeof settingsDatumToData>[0]["current"]) =>
+    serializeData(settingsDatumToData({ current, next: null, nextApply: null }), "Mesh");
+
+  it("reads members and threshold back from the settings datum launchWalletConfig writes", () => {
+    expect(decodeWalletConfig(datum(walletConfigToData(config)))).toEqual(config);
+  });
+
+  it("rejects a datum that is not a WalletConfig", () => {
+    expect(() => decodeWalletConfig(datum(mConStr0([1n])))).toThrow(/WalletConfig/);
+    expect(() => decodeWalletConfig(serializeData(mConStr0([]), "Mesh"))).toThrow(/WalletConfig/);
+  });
+
+  it("locates the WalletConfig instance exactly as smartWalletScripts does", () => {
+    expect(walletConfigRef(DEPLOYMENT.config, 0)).toEqual(smartWalletScripts(DEPLOYMENT, 0).configRef);
   });
 });

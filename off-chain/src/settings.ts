@@ -478,7 +478,7 @@ export type SettingsInput = {
  * deployment to persist once it is submitted.
  */
 export async function launchSettings(
-  input: SettingsInput & { params: CadenceParams; applyDelay?: number },
+  input: SettingsInput & { params: CadenceParams; applyDelay?: number; extraParts?: PartEntry[] },
 ): Promise<{ built: BuiltTx; deployment: SettingsDeployment }> {
   const builder = new TxBuilder({ network: input.network, provider: input.provider });
   const { utxos, changeAddress } = await builder.readPayer(input.wallet);
@@ -500,7 +500,7 @@ export async function launchSettings(
     networkId: networkIdOf(input.network),
     minUtxoLovelace: SETTINGS_MIN_LOVELACE,
   });
-  const built = await builder.build(parts, { payer: input.wallet });
+  const built = await builder.build([parts, input.extraParts ?? []], { payer: input.wallet });
   return { built, deployment };
 }
 

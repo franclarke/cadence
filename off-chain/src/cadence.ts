@@ -538,7 +538,8 @@ export class CadenceContract {
    * the one-shot seed, mints `+1 BatchCert(batch_id)`, locks every schedule
    * at `cadence_vesting`, puts the NFT in a receipt output (outside the
    * script, so the schedules stay clean) and pays `N * fee` to the treasury.
-   * Returns the built, UNSIGNED transaction.
+   * Returns the built, UNSIGNED transaction. Output labels `schedule:0`,
+   * `schedule:1`, etc. identify the input schedule regardless of output order.
    */
   async createCertifiedBatch(
     schedules: ScheduleInput[],
@@ -594,11 +595,12 @@ export class CadenceContract {
       batchId,
     }));
     const scheduleOutputs = await Promise.all(
-      datums.map((d) =>
+      datums.map((d, index) =>
         this.withMinAda({
           address: vestingAddress,
           value: bundleValue(d.base.vesting),
           datum: { type: "inline", data: cadenceDatumToData(d) },
+          label: `schedule:${index}`,
         }),
       ),
     );
@@ -654,11 +656,12 @@ export class CadenceContract {
    * down to a slot start, which is the bound the script sees). Before the
    * schedule's end the vested share leaves and a continuation keeps the
    * verbatim datum and the exact address; from the end on, everything leaves.
-   * The claimed assets go to the wallet's change.
+   * The claimed assets go to the wallet's change. `validUntil` (optional)
+   * bounds when the transaction can land; the script does not read it.
    */
   async claimSchedule(
     utxo: UTxO,
-    opts: SpendOptions & { validFrom?: number } = {},
+    opts: SpendOptions & { validFrom?: number; validUntil?: number } = {},
   ): Promise<{ built: BuiltTx; validFrom: number; remainder: VestedAsset[] }> {
     const datum = this.decodeOwn(utxo);
     const validFrom = this.alignedTime(opts.validFrom ?? (await this.now()));
@@ -684,7 +687,7 @@ export class CadenceContract {
           script: this.scripts.vestingScript,
           redeemer: { data: cadenceClaimRedeemer() },
         }),
-        validity({ from: validFrom }),
+        validity(opts.validUntil === undefined ? { from: validFrom } : { from: validFrom, until: opts.validUntil }),
         continuation,
         authorizationParts(datum.base.beneficiary, opts.authorizer),
         opts.extraParts ?? [],

@@ -2,6 +2,7 @@ import {
   applyParamsToScript,
   type BuiltTx,
   certificate,
+  deserializeDatum,
   guard,
   type IFetcher,
   mConStr0,
@@ -37,11 +38,14 @@ import {
 
 import { getBundledValidators, LANGUAGE_VERSION } from "./cadence.js";
 import {
+  constrFields,
   fetchAddressUtxos,
   findSettingsUtxo,
+  intOf,
   isNotFoundError,
   networkIdOf,
   paymentKeyHash,
+  type PlutusJson,
   SETTINGS_MIN_LOVELACE,
   type SettingsDeployment,
   type SettingsInput,
@@ -169,9 +173,36 @@ export async function quorumAuthorizerParts(input: {
   };
 }
 
+/**
+ * The current `WalletConfig` of a plain contracts-library settings UTxO's
+ * inline datum (`SettingsDatum { current: Constr 0 [members, threshold], .. }`).
+ * Pure; throws when the datum has another shape.
+ */
+export function decodeWalletConfig(datumCbor: string): WalletConfig {
+  const fail = (): never => {
+    throw new Error("Not a WalletConfig settings datum");
+  };
+  const settings = constrFields(deserializeDatum<PlutusJson>(datumCbor), 0, 3) ?? fail();
+  const [membersData, thresholdData] = constrFields(settings[0], 0, 2) ?? fail();
+  const members = (membersData?.list ?? fail()).map((m) => (typeof m.bytes === "string" ? m.bytes : fail()));
+  const threshold = intOf(thresholdData) ?? fail();
+  if (threshold > BigInt(Number.MAX_SAFE_INTEGER)) fail();
+  return { members, threshold: Number(threshold) };
+}
+
 /** The wallet's datum: `fee_cap` as its only (stateless) spender. */
 function walletDatum(feeCapHash: string): WalletDatum {
   return { spenders: [{ scriptHash: feeCapHash, data: 0 }], depositors: [] };
+}
+
+/** The NFT and address of the plain settings instance holding a `WalletConfig`. Pure. */
+export function walletConfigRef(config: SettingsDeployment, networkId: number): SettingsRef {
+  const script = settingsScript(settingsParams(config));
+  return {
+    policyId: resolveScriptHash(script.code, script.version),
+    tokenName: SETTINGS_TOKEN_NAME,
+    address: settingsScriptAddress(script, networkId),
+  };
 }
 
 /** Derive every script of a deployment. Pure. */
@@ -289,10 +320,11 @@ export function governanceAuthorizerParts(
 }
 
 /**
- * Whether a script's stake credential is registered: `active` from
- * Blockfrost/Demeter's `accounts/{reward address}`; false on a 404 (never
- * seen); undefined when the API omits `active` (Yaci Store). Rate limits,
- * server and network errors are rethrown, never read as an answer.
+ * Whether a script's stake credential is registered. Blockfrost-compatible
+ * APIs can report `active: false` for a registered script with no delegated
+ * stake, so prefer its latest registration event. A legacy provider without
+ * the history endpoint falls back to its account response. Yaci can omit
+ * the account flag too, in which case the result is unknown.
  */
 export async function isStakeScriptRegistered(
   fetcher: IFetcher,
@@ -300,14 +332,29 @@ export async function isStakeScriptRegistered(
   networkId: number,
 ): Promise<boolean | undefined> {
   const rewardAddress = serializeRewardAddress(scriptHash, true, networkId === 1 ? 1 : 0);
+  const path = `accounts/${rewardAddress}`;
   let data: { active?: unknown } | undefined;
   try {
-    data = await fetcher.get(`accounts/${rewardAddress}`);
+    data = await fetcher.get(path);
   } catch (error) {
     if (isNotFoundError(error)) return false;
     throw error;
   }
-  return typeof data?.active === "boolean" ? data.active : undefined;
+  if (typeof data?.active !== "boolean") return undefined;
+
+  let history: unknown;
+  try {
+    history = await fetcher.get(`${path}/registrations?count=1&order=desc`);
+  } catch (error) {
+    if (isNotFoundError(error)) return data.active;
+    throw error;
+  }
+  if (Array.isArray(history)) {
+    if (history.length === 0) return data.active;
+    if (history[0]?.action === "registered") return true;
+    if (history[0]?.action === "deregistered") return false;
+  }
+  throw new Error(`Unexpected registration history for ${rewardAddress}`);
 }
 
 /**
@@ -318,7 +365,7 @@ export async function isStakeScriptRegistered(
  * (`built: null`) when the API reports it registered, unless `force`.
  */
 export async function registerGovernanceScript(
-  input: SettingsInput & { config: WalletConfig; signers: string[]; force?: boolean },
+  input: SettingsInput & { config: WalletConfig; signers: string[]; force?: boolean; extraParts?: PartEntry[] },
 ): Promise<{ built: BuiltTx | null; script: NativeScript; credential: Credential; alreadyRegistered: boolean }> {
   const script = quorumGovernanceScript(input.config);
   const credential = quorumGovernanceCredential(input.config);
@@ -335,6 +382,7 @@ export async function registerGovernanceScript(
         witness: { native: script },
       }),
       ...signers.map((keyHash) => guard.pubKey({ keyHash })),
+      ...(input.extraParts ?? []),
     ],
     { payer: input.wallet },
   );
@@ -350,7 +398,13 @@ export async function registerGovernanceScript(
  * sign. Returns the built, UNSIGNED transaction.
  */
 export async function launchWalletConfig(
-  input: SettingsInput & { config: WalletConfig; signers: string[]; applyDelay?: number; force?: boolean },
+  input: SettingsInput & {
+    config: WalletConfig;
+    signers: string[];
+    applyDelay?: number;
+    force?: boolean;
+    extraParts?: PartEntry[];
+  },
 ): Promise<{
   built: BuiltTx;
   deployment: SettingsDeployment;
@@ -378,7 +432,7 @@ export async function launchWalletConfig(
     networkId: networkIdOf(input.network),
     minUtxoLovelace: SETTINGS_MIN_LOVELACE,
   });
-  const built = await builder.build([parts, gov.extraParts], { payer: input.wallet });
+  const built = await builder.build([parts, gov.extraParts, input.extraParts ?? []], { payer: input.wallet });
   return { built, deployment, governanceScript, governanceCredential };
 }
 

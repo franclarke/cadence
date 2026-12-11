@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { config as loadDotenv } from "dotenv";
@@ -18,6 +18,7 @@ import {
   type SettingsRef,
   settingsRefFor,
 } from "./settings.js";
+import type { PreprodDemoRecord } from "./preprod-demo.js";
 import type { SmartWalletDeployment } from "./smart-wallet.js";
 
 // Node-only helpers: reading configuration from the environment, persisting the
@@ -183,6 +184,8 @@ export function deploymentFile(env: Pick<ReadOnlyEnv, "network" | "provider">): 
 export type Deployment = {
   settings: SettingsDeployment;
   smartWallet?: SmartWalletDeployment;
+  /** The public Preprod installation `preprod-demo` writes (steps, tx hashes, refs). */
+  preprodDemo?: PreprodDemoRecord;
 };
 
 export function loadDeployment(path: string): Deployment | null {
@@ -191,8 +194,15 @@ export function loadDeployment(path: string): Deployment | null {
 }
 
 export function saveDeployment(deployment: Deployment, path: string): void {
+  writeDeploymentJson(path, deployment);
+}
+
+/** Keep the previous record readable if a process dies while writing a checkpoint. */
+export function writeDeploymentJson(path: string, data: unknown): void {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(deployment, null, 2)}\n`);
+  const temporary = `${path}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600, flush: true });
+  renameSync(temporary, path);
 }
 
 /**

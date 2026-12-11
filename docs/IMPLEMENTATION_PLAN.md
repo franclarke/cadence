@@ -4,7 +4,7 @@
 - **Commit #1 (verbatim `cardano-init 0.6.1 --contracts-library -d yaci`):** `177720e896138a35c4d5ad3ca26a54b52b3eadc0`
 - **Kickoff Form Deadline:** Thu Dec 10, 2026 — 23:59 UTC (20:59 local)
 - **Final Submission & Auto-Fork Deadline:** Sun Dec 13, 2026 — 18:00 UTC (15:00 local)
-- **Methodology:** Strict TDD (**Spec → Red Tests → Minimal Green Code → Refactor → Independent Codex Sol Review → Merge to `main`**)
+- **Methodology:** Strict TDD (**Spec → Red Tests → Minimal Green Code → Refactor → Independent Review → Merge to `main`**)
 
 ---
 
@@ -93,7 +93,9 @@
 
 ## Phase 3 — Preprod Deployment & Smart Wallet Registration (`H+28 → H+42`)
 
-**Owner:** Gemini 4 Neon (Orchestrator) + User Preprod wallet/API key.
+**Owner:** GPT 6.2 Sol (orchestration and Preprod execution), with Claude Opus 5.5 (implementation) and the configured Preprod wallet and API key.
+
+**Delivered:** The public demo has seven confirmed Preprod transactions. See the [runbook and explorer links](PREPROD.md) and the [deployment record](../off-chain/deployments/preprod.json).
 
 ### Concrete Tasks
 1. **Deploy `Settings`** on Preprod (`paused=false`, `fee_per_schedule_lovelace=2_000_000`, `treasury_address`). Record tx hash & deployment config in `off-chain/deployments/preprod.json`.
@@ -112,7 +114,7 @@
 
 ## Phase 4 — Functional Preprod Web Frontend (`H+42 → H+56`)
 
-**Owner:** Gemini 4 Neon (Orchestrator — UI/UX & MeshJS CIP-30 integration).
+**Owner:** Orchestrator (UI/UX and MeshJS CIP-30 integration).
 
 ### Design & UX Standards
 - Clean, neutral financial-tool UI (light-mode default, cool slate/white palette, crisp monospace hashes/dates, zero demo clutter in chrome, full responsive layout).

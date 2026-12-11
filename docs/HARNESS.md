@@ -8,13 +8,13 @@ This document captures the exact development harness, agent roles, TDD workflow,
 
 | Role | Provider & Exact Model ID (T3 Code) | Options | Responsibilities |
 | :--- | :--- | :--- | :--- |
-| **Orchestrator & Systems Lead** | `antigravity` / `gemini-4-neon` *(Gemini 4 Neon)* | `thought_level: "xhigh"` (planning) / `"high"` (execution) | Owns architecture, spec lockstep, task decomposition, frontend/UX implementation, Preprod deployment, local verification (`just build`, `just test`, `just frontend`), and Git hygiene on `main`. |
+| **Orchestrator & Systems Lead** | `codex` / `gpt-6.2-sol` *(GPT 6.2 Sol)* | `reasoningEffort: "high"` | Owns architecture, task decomposition, Preprod deployment, local verification, and integration on `main`. |
 | **TDD Implementation Subagent** | `claudeAgent` / `claude-opus-5-5` *(Claude Opus 5.5)* | `effort: "high"` | Delegated via `delegate_task` (`role: "implementation"`) to implement Aiken validators, `*.test.ak` property tests, and MeshJS off-chain builders strictly via TDD. |
-| **Independent Verifier & Security Reviewer** | `codex` / `gpt-6.2-sol` *(Codex Sol)* | `reasoningEffort: "high"` | Delegated via `delegate_task` (`role: "review"`) to perform independent adversarial eUTxO security audits, invariant checks, and diff verification before merging major milestones. |
+| **Independent Verifier & Security Reviewer** | A user-authorized Codex or Claude model | Match effort to the change | A separate task checks correctness, invariants, and the diff before merging major milestones. |
 
 ### Critical Harness Rules
-1. **Never self-audit high-risk diffs:** Smart contract validators (`on-chain/`), CBOR codecs, and transaction builders (`off-chain/`) written by Claude Opus 5.5 or Gemini 4 Neon MUST be reviewed by an independent model (**Codex Sol**, `gpt-6.2-sol`) before closing the milestone.
-2. **Quota fallback protocol:** If a provider hits its subscription quota, report the exact quota block explicitly — never silently skip security review or switch providers unasked. Either wait for quota reset or run an isolated adversarial review session with explicit user approval.
+1. **Require independent review for high-risk diffs:** Review smart contract validators (`on-chain/`), CBOR codecs, and transaction builders (`off-chain/`) in a separate task before closing the milestone.
+2. **Quota fallback protocol:** Report quota blocks and use an authorized reviewer. Preserve the independent review gate. Do not use Antigravity.
 3. **Parallel isolation:** Whenever two delegates edit files concurrently, use `isolation: "worktree"` so builds and test artifacts never collide. For sequential phase work or read-only audits, use `isolation: "shared"`.
 4. **Small fixes stay local:** Fix trivial review findings directly in the orchestrator; only open a fresh `delegate_task` for substantial rewrites or full re-audits.
 
@@ -32,7 +32,7 @@ This document captures the exact development harness, agent roles, TDD workflow,
     ↓
 [4. Refactor]    Eliminate duplication, verify CPU/mem ex-units, run `just build && just test`
     ↓
-[5. Review]      Delegate adversarial audit to Codex Sol (`gpt-6.2-sol`, `role: "review"`)
+[5. Review]      Delegate independent review (`role: "review"`)
     ↓
 [6. Land]        Apply review fixes, re-run full test suite, commit cleanly to `main`
 ```
@@ -64,7 +64,7 @@ Strict TDD requirements:
 5. Do NOT touch unrelated files or commit to git.
 ```
 
-### Template B — Independent Security & Code Review Brief (to Codex Sol `gpt-6.2-sol`)
+### Template B — Independent Security & Code Review Brief
 
 ```text
 Role: Adversarial Cardano / eUTxO Security Auditor & Code Reviewer (read-only).

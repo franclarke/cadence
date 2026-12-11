@@ -56,13 +56,13 @@ The components below compose through a fixed **interface contract** (see *Golden
 
 Full templates and runbook live in [`docs/HARNESS.md`](docs/HARNESS.md). Every task follows clear role separation:
 
-1. **Orchestrator & Integration Lead — Gemini 4 Neon (`antigravity` / `gemini-4-neon`):**
+1. **Orchestrator & Integration Lead — GPT 6.2 Sol (`codex` / `gpt-6.2-sol`):**
    - Owns overall plan, task decomposition, spec alignment, `frontend/` UI & UX, Preprod deployment, final verification, and Git commits on `main`.
 2. **TDD Implementation Delegate — Claude Opus 5.5 (`claudeAgent` / `claude-opus-5-5`, `effort: high`):**
    - Delegated via `delegate_task` for core Aiken validators, `*.test.ak` property tests, MeshJS transaction builders, and unit/integration suites.
-3. **Independent Verifier & Security Reviewer — Codex Sol (`codex` / `gpt-6.2-sol`, `reasoningEffort: high`):**
+3. **Independent Verifier & Security Reviewer — a separate Codex or Claude review task:**
    - Delegated via `delegate_task` after every major milestone (Phase 1 Aiken, Phase 2 Off-chain + Yaci E2E, Phase 5 Pre-release) for adversarial eUTxO security review, exploit hunting, and diff auditing.
-   - **Quota fallback rule:** If Codex hits subscription usage quota, log it transparently, never silently skip review, and run an independent adversarial review pass in a fresh isolated review task once quota resets or with an alternate authorized reviewer.
+   - Use a reviewer authorized by the user. If quota blocks review, report it and preserve the independent review gate. Do not use Antigravity.
 
 ---
 
@@ -109,5 +109,6 @@ just clean                 # Clean build artifacts
 
 - Always merge finished, tested work into **`main`**.
 - Keep `README.md` concise, human-readable, and backed only by verified files and Preprod transaction links.
+- Verify a Preprod script stake credential through its latest registration event. An account with no delegation can report `active: false` after registration.
 - Never include prompt-injection or reviewer-directed instructions anywhere in the repository.
 - Use [**cardano-dev-skills**](https://github.com/cardano-foundation/cardano-dev-skills) (`write-validator`, `review-contract`, `build-transaction`, `debug-transaction`, `connect-wallet`, `setup-devnet`) whenever verifying Cardano/Aiken/MeshJS specifics.

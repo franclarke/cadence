@@ -18,6 +18,10 @@ off-chain/.env
 # Devnet deployments are throwaway (a Yaci reset invalidates them);
 # deployments/preprod.json is the shared, committed one.
 off-chain/deployments/devnet.json
+# preprod-demo's signed-but-unconfirmed tx bytes and its run lock (local only).
+off-chain/deployments/*.pending.json
+off-chain/deployments/*.lock
+off-chain/deployments/*.json.tmp
 
 # IDE
 .idea/

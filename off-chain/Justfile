@@ -68,6 +68,13 @@ revoke ref: _install
 cancel ref: _install
     @npm run --silent start -- cancel {{ref}}
 
+# Preprod only: install (or resume) the public demo, one checkpointed tx per
+# step: Settings (2 ADA/schedule), the 2-of-3 governance script, WalletConfig,
+# Smart Wallet + quorum_auth, a certified batch of 3 schedules, one Claim and
+# one 2-of-3 Revoke. Re-run after any interruption. See ../docs/PREPROD.md.
+preprod-demo: _install
+    @npm run --silent start -- preprod-demo
+
 # Verify a batch's on-chain lineage from its BatchCert mint.
 lineage batch_id: _install
     @npm run --silent start -- lineage {{batch_id}}
