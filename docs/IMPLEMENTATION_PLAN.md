@@ -145,7 +145,7 @@
 - `just frontend` boots in one command with a Preprod API key.
 - Tested end-to-end with a real Lace/Eternl Preprod wallet (create batch → claim → revoke → inspect explorer links) and verified on desktop & mobile widths.
 
-Verified locally with live Preprod reads on desktop and at 375 px. The browser built and evaluated unsigned create and claim transactions against Preprod. Completing the gate still requires a connected Lace or Eternl test wallet to sign and confirm the full sequence.
+Passed. The app was verified with live Preprod data on desktop and at 375 px. A Lace wallet signed the [batch creation](https://preprod.cexplorer.io/tx/abc304b856dd4a5262f55a461dc45069e4053a826597d0838ac7a81b96fed553), [partial claim](https://preprod.cexplorer.io/tx/68392eabf7a2f6063379c0c479c9c56aa35ce96ffbb8176a705a3c1e9826a095), and [pre-cliff revoke](https://preprod.cexplorer.io/tx/c60196453b99278bec12db8538db3c86ca0d15c25549d320d54913d0d37d4e19). Preprod confirmed all three transactions. The claim released 2.500304 tADA before the network fee and left 2.499696 tADA in the contract. The revoke returned all 5 tADA before the cliff and left no continuation. The lineage check traced both operations to the certified batch.
 
 ---
 
