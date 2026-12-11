@@ -335,7 +335,7 @@ async function buildClaim(entry: Entry, wallet: ConnectedWallet, units: string[]
           const stays = sumOutput(kept, u);
           return (
             <div key={u} className="kv-group">
-              <dt>You receive</dt>
+              <dt>Released from vesting before fees</dt>
               <dd className="num strong">{formatAmount(held > stays ? held - stays : 0n, u)}</dd>
               <dt>Stays locked</dt>
               <dd className="num">{kept ? `${formatAmount(stays, u)} (same address and terms)` : "Nothing; the schedule ends"}</dd>

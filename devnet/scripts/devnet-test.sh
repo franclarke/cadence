@@ -17,10 +17,24 @@
 set -eu
 
 API_URL="http://localhost:8080/api/v1/"
+ADMIN_URL="http://localhost:10000"
 LOG=".yaci-devnet.log"
 # Written by the npm `yaci-devkit` wrapper; a later `yaci-devkit` run kills the
 # PID it names.
 YACI_PIDFILE="$HOME/.yaci-cli/yaci-cli.pid"
+
+run_tests() {
+  INDEXER_URL="$1" node integration.test.mjs
+  echo "Running Cadence integration tests against the devnet ..."
+  INDEXER_URL="$1" YACI_ADMIN_URL="$2" just -f ../off-chain/Justfile test-integration
+}
+
+# An explicitly selected devnet (such as Yaci in Docker on Windows) already
+# has an owner. Run the same suites without starting or stopping that node.
+if [ -n "${INDEXER_URL:-}" ]; then
+  run_tests "$INDEXER_URL" "${YACI_ADMIN_URL:-$ADMIN_URL}"
+  exit
+fi
 
 if ! command -v yaci-devkit >/dev/null 2>&1; then
   if [ -n "${CARDANO_INIT_REQUIRE_DEVNET:-}" ]; then
@@ -181,16 +195,4 @@ const probe = async () => {
 probe();
 " || { echo "✗ Devnet did not become ready."; exit 1; }
 
-# Devnet is up. Point the test at it explicitly (overrides ../.env) and run the
-# standalone smoke test.
-INDEXER_URL="$API_URL" node integration.test.mjs
-
-# Run any off-chain or fullstack component's suite against this devnet too. Its
-# integration tests pick up INDEXER_URL and self-skip when no devnet is set.
-for component in off-chain protocol; do
-  if [ -f "../$component/Justfile" ]; then
-    echo "Running $component integration tests against the devnet ..."
-    INDEXER_URL="$API_URL" YACI_ADMIN_URL="http://localhost:10000" \
-      just -f "../$component/Justfile" test
-  fi
-done
+run_tests "$API_URL" "$ADMIN_URL"

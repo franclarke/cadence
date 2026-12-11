@@ -32,6 +32,12 @@ build: _install
 test: _install
     @npm run --silent test
 
+test-unit: _install
+    @npm run --silent test -- --exclude src/cadence.integration.test.ts
+
+test-integration: _install
+    @npm run --silent test -- src/cadence.integration.test.ts
+
 # Status: the bundled blueprint, env readiness, script hashes and Settings.
 status: _install
     @npm run --silent start -- status

@@ -48,9 +48,16 @@ local endpoint.
 npm install -g @bloxbean/yaci-devkit
 ```
 
-Prefer the Docker distribution? Download it and replace the last line of the
-`dev` recipe with the devkit directory's `./bin/devkit.sh start`. See the
-[DevKit docs](https://devkit.yaci.xyz/introduction) for both paths.
+The native launcher supports Linux x64 and macOS ARM64. On Windows, start a local Yaci DevKit with Docker Desktop or WSL2. From the Cadence root, run the same strict suite against its published indexer and admin ports:
+
+```powershell
+$env:INDEXER_URL = 'http://127.0.0.1:8080/api/v1/'
+$env:YACI_ADMIN_URL = 'http://127.0.0.1:10000'
+$env:CARDANO_INIT_REQUIRE_DEVNET = '1'
+just test
+```
+
+On Windows, make sure Git for Windows' `sh` and `bash` are on `PATH`. The explicit `INDEXER_URL` tells the test recipe to use the running devnet. The recipe runs the smoke test and Cadence integration suite against it and leaves the devnet running. [DevKit installation](https://devkit.yaci.xyz/introduction)
 
 ## Funding test wallets
 

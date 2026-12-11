@@ -19,10 +19,12 @@ cadence/
 
 ## Quick Start
 
+Use Node.js 22.12 or newer, [just](https://just.systems/), and [Aiken v1.1.24](https://github.com/aiken-lang/aiken/releases/tag/v1.1.24). Strict integration tests also need [Yaci DevKit](devnet/README.md).
+
 ```bash
-just build    # Build all components (on-chain first, so the blueprint exists)
-just test     # Build the blueprint, then run every component's tests in order
-just clean    # Remove build artifacts
+just build
+CARDANO_INIT_REQUIRE_DEVNET=1 just test
+just clean
 ```
 
 ## Development
@@ -58,19 +60,9 @@ cp frontend/.env.example frontend/.env.local   # one Preprod key
 just frontend                                   # http://localhost:5173
 ```
 
-## contracts-library (beta)
+## Contracts Library
 
-The gift card is gated by a **Settings** instance from IOG's [contracts-library](https://github.com/input-output-hk/contracts-library): while its `pause_protocol` flag is `true`, no gift card can be redeemed. The Settings validator ships precompiled in `@contracts-library/meshjs`, so it isn't in `blueprint/plutus.json`. Drive it from the off-chain component, launching Settings before creating any gift card:
-
-```bash
-just -f off-chain/Justfile settings-init          # launch Settings (unpaused); saves settings.json
-just -f off-chain/Justfile create <name> <lovelace>
-just -f off-chain/Justfile pause                  # redeeming now fails
-just -f off-chain/Justfile unpause
-just -f off-chain/Justfile redeem <create-tx-hash>
-```
-
-The library is pre-release and not audited: its behavior and script hashes may change between v0.x versions.
+Cadence uses Contracts Library v0.2.0. Its `Settings` instance controls the batch certification fee and can pause new batch creation. Existing beneficiaries can still claim. The dependency is a pre-release. [Protocol specification](spec/cadence.md) · [Optional cliff proposal](docs/UPSTREAM_CLIFF_PROPOSAL.md)
 
 ## Devnet: Yaci DevKit
 
@@ -82,9 +74,4 @@ just test-integration
 
 ## Network
 
-The active network is controlled by a single variable — `CARDANO_NETWORK` in [`.env`](.env) — which every component reads at runtime. This project is generated for **preview**:
-
-```bash
-CARDANO_NETWORK=preview
-```
-To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. Public networks also require a [Demeter](https://demeter.run) API key for that network (`DEMETER_API_KEY`) — set it alongside `CARDANO_NETWORK` in `.env`.
+The frontend uses Cardano Preprod. Put its server-side provider key in `frontend/.env.local`. The off-chain CLI uses a local devnet through `INDEXER_URL` or the public network configured through `CARDANO_NETWORK`. [Frontend example](frontend/.env.example) · [CLI example](off-chain/.env.example) · [Preprod runbook](docs/PREPROD.md)
