@@ -41,7 +41,9 @@ import {
   type LineageSource,
   type LineageTx,
   type LineageUtxo,
+  MIN_RECOVERY_WINDOW_MS,
   type ScheduleInput,
+  scheduleRisks,
   validateScheduleInput,
 } from "./cadence.js";
 import type { SettingsRef } from "./settings.js";
@@ -271,6 +273,42 @@ describe("validateScheduleInput", () => {
     ["fractional time", { startTime: 1000.5 }, /integer/],
   ])("rejects %s", (_, patch, message) => {
     expect(() => validateScheduleInput({ ...ok, ...patch }, VESTING, CERT)).toThrow(message);
+  });
+});
+
+describe("scheduleRisks", () => {
+  const DAY = 86_400_000;
+  const terms = (recoveryGap: number, vesting = [ada(10n)]) => ({
+    vesting,
+    endTime: END,
+    recoveryTime: END + recoveryGap,
+  });
+  const plain = scriptAddress("e5".repeat(28));
+  const staked = scriptAddress("e5".repeat(28), KEY_B);
+  const addressOf = (a: ReturnType<typeof scriptAddress>) => serializeAddressObj(a, 0);
+  const codes = (r: ReturnType<typeof scheduleRisks>) => r.map((x) => x.code);
+
+  it("has nothing to report for a long window, one asset and no stake credential", () => {
+    expect(scheduleRisks(terms(MIN_RECOVERY_WINDOW_MS), addressOf(plain))).toEqual([]);
+  });
+
+  it("flags a recovery window shorter than 30 days, down to the 1 ms batch_cert accepts", () => {
+    expect(MIN_RECOVERY_WINDOW_MS).toBe(30 * DAY);
+    expect(codes(scheduleRisks(terms(MIN_RECOVERY_WINDOW_MS - 1)))).toEqual(["short-recovery-window"]);
+    const [risk] = scheduleRisks(terms(1));
+    expect(risk!.message).toMatch(/1 second|less than a minute/);
+  });
+
+  it("flags bundles above the tested size", () => {
+    const three = [ada(1n), usdm(1n), { policyId: POLICY, assetName: "00", total: 1n }];
+    expect(codes(scheduleRisks(terms(60 * DAY, [ada(1n), usdm(1n)])))).toEqual([]);
+    expect(codes(scheduleRisks(terms(60 * DAY, three)))).toEqual(["large-bundle"]);
+  });
+
+  it("flags a lock address that carries a stake credential", () => {
+    const risks = scheduleRisks(terms(60 * DAY), addressOf(staked));
+    expect(codes(risks)).toEqual(["staked-lock"]);
+    expect(risks[0]!.message).toContain(KEY_B.slice(0, 8));
   });
 });
 

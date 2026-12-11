@@ -835,6 +835,15 @@ main:focus {
   margin: 0.75rem 0 0.35rem;
 }
 
+.risk-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.88rem;
+  color: #92400e;
+}
+
 .history {
   margin: 0;
   padding-left: 1.1rem;

@@ -8,6 +8,8 @@ import {
   type LineageTx,
   type LineageUtxo,
   type ScheduleLineage,
+  type ScheduleRisk,
+  scheduleRisks,
   type ScheduleStatus,
 } from "cadence-off-chain";
 
@@ -48,6 +50,10 @@ export type ScheduleView = {
   revocable: boolean;
   /** The revoke's upper bound (POSIX ms) when the schedule was revoked. */
   revokedAt: number | null;
+  /** The address the BatchCert mint locked the schedule at. */
+  lockAddress: string;
+  /** Terms batch_cert accepts that the beneficiary should still check. */
+  risks: ScheduleRisk[];
 };
 
 export type BatchView = {
@@ -132,6 +138,8 @@ export async function loadBatch(batchId: string, labels: Record<string, string> 
       ...(s.reason ? { reason: s.reason } : {}),
       live: s.liveUtxo,
       revocable: s.datum.revoker !== null,
+      lockAddress: s.lockAddress,
+      risks: scheduleRisks(s.datum.base, s.lockAddress),
     };
     if (!s.certified) {
       schedules.push({

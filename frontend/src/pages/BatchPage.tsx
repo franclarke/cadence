@@ -7,7 +7,7 @@ import { Badge, downloadText, ExternalLink, Hash, Loading, Notice, TxLink, useAs
 import { navigate, useTitle } from "../app/router";
 import { BATCH_ID, loadBatch, type BatchView, type ScheduleView } from "../lib/batch";
 import { blueprintReady, cadence, readLiveSettings, scriptChecks, settingsRef, type LiveSettings } from "../lib/chain";
-import { DEMO_BATCH_ID, demo, demoLabels, repoFile, tokenUrl } from "../lib/deployment";
+import { addressUrl, DEMO_BATCH_ID, demo, demoLabels, repoFile, tokenUrl } from "../lib/deployment";
 import { formatAmount, formatQuantity, formatUtc, LOVELACE, shortHash, unitLabel } from "../lib/format";
 import { useChainStatus } from "../lib/status";
 import type { TimelineRow } from "../lib/timeline";
@@ -232,6 +232,8 @@ function BatchBody({ verified, onRefresh }: { verified: Verified; onRefresh: () 
         </Notice>
       )}
 
+      <TermsToCheck schedules={batch.schedules} />
+
       <Metrics totals={batch.totals} now={batch.now} />
 
       <div className="batch-grid">
@@ -258,6 +260,23 @@ function BatchBody({ verified, onRefresh }: { verified: Verified; onRefresh: () 
         <Receipt verified={verified} />
       </div>
     </>
+  );
+}
+
+function TermsToCheck({ schedules }: { schedules: ScheduleView[] }) {
+  const flagged = schedules.filter((s) => s.risks.length > 0);
+  if (flagged.length === 0) return null;
+  return (
+    <Notice tone="warning" title={`${flagged.length} of ${schedules.length} schedules have terms to check`}>
+      <p>Certification proves these schedules are well-formed and funded. It doesn't judge their terms:</p>
+      <ul>
+        {flagged.map((s) => (
+          <li key={s.ref}>
+            <strong>{s.label}</strong>: {s.risks.map((r) => r.message).join(" ")}
+          </li>
+        ))}
+      </ul>
+    </Notice>
   );
 }
 
@@ -347,6 +366,17 @@ function ScheduleDetails({ schedule: s, mine }: { schedule: ScheduleView; mine: 
           {formatUtc(s.datum.base.recoveryTime)}
           <span className="dd-note">After this, the locker can cancel and take back anything still unclaimed.</span>
         </dd>
+        <dt>Lock address</dt>
+        <dd>
+          <ExternalLink href={addressUrl(s.lockAddress)} className="mono">
+            {shortHash(s.lockAddress, 14, 8)}
+          </ExternalLink>
+          <span className="dd-note">
+            {s.risks.some((r) => r.code === "staked-lock")
+              ? "Delegated: the creator chose the stake credential and collects its rewards."
+              : "Not delegated: nobody earns staking rewards on this lock."}
+          </span>
+        </dd>
         <dt>Created as</dt>
         <dd>
           <TxLink hash={s.ref.split("#")[0]!} label={`${shortHash(s.ref, 10, 4)}`} />
@@ -358,6 +388,16 @@ function ScheduleDetails({ schedule: s, mine }: { schedule: ScheduleView; mine: 
         ))}
       </dl>
       {!s.certified && <p className="field-error">Lineage not verified: {s.reason}</p>}
+      {s.risks.length > 0 && (
+        <>
+          <h4 className="details-sub">Terms to check</h4>
+          <ul className="risk-list">
+            {s.risks.map((r) => (
+              <li key={r.code}>{r.message}</li>
+            ))}
+          </ul>
+        </>
+      )}
       <h4 className="details-sub">Transactions</h4>
       <ol className="history">
         {s.history.map((h) => (
@@ -487,6 +527,11 @@ function Receipt({ verified }: { verified: Verified }) {
           and fully funded bundle, an inline datum and no reference script, plus the fee from the live Settings. This page then
           follows each schedule from that mint transaction through every claim and revoke. A schedule sent straight to the script
           without the mint is not on this calendar.
+        </p>
+        <p>
+          Certified means well-formed and funded, not that the terms are generous. batch_cert accepts a recovery date one moment
+          after the end, a long list of assets and any stake credential on the lock. This page flags those terms on each schedule
+          so you can judge them yourself.
         </p>
         <p>
           Beneficiaries can claim at any time after the cliff. Before recovery_time, neither the locker nor a revoker can touch

@@ -213,6 +213,12 @@ test cold02_end_at_recovery() fail {
   certify_one(with_base(VestingDatum { ..base(), recovery_time: h.end }))
 }
 
+/// Known limit (spec §5.2 rule 4): certification only needs `end < recovery`,
+/// so a 1 ms recovery window is accepted. Off-chain tools flag short windows.
+test short_recovery_window_is_certified() {
+  certify_one(with_base(VestingDatum { ..base(), recovery_time: h.end + 1 }))
+}
+
 test cold02_start_after_end() fail {
   certify_one(
     with_datum(

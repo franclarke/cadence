@@ -404,6 +404,60 @@ export function validateScheduleInput(
   });
 }
 
+/** Below this gap between `end_time` and `recovery_time`, a beneficiary has little time to claim (spec §8). */
+export const MIN_RECOVERY_WINDOW_MS = 30 * 86_400_000;
+/** The largest bundle the on-chain and devnet tests exercise per schedule. */
+export const MAX_TESTED_BUNDLE = 2;
+
+export type ScheduleRisk = {
+  code: "short-recovery-window" | "large-bundle" | "staked-lock";
+  message: string;
+};
+
+function spanText(ms: number): string {
+  if (ms < 60_000) return "less than a minute";
+  const [n, unit] =
+    ms < 3_600_000 ? [ms / 60_000, "minute"] : ms < 86_400_000 ? [ms / 3_600_000, "hour"] : [ms / 86_400_000, "day"];
+  const whole = Math.floor(n);
+  return `${whole} ${unit}${whole === 1 ? "" : "s"}`;
+}
+
+/**
+ * Terms `batch_cert` accepts but a beneficiary should see before trusting a
+ * certified schedule (spec §8 rule 4). `lockAddress` is the schedule output's
+ * address, when known.
+ */
+export function scheduleRisks(
+  terms: { vesting: readonly VestedAsset[]; endTime: number; recoveryTime: number },
+  lockAddress?: string,
+): ScheduleRisk[] {
+  const risks: ScheduleRisk[] = [];
+  const window = terms.recoveryTime - terms.endTime;
+  if (window < MIN_RECOVERY_WINDOW_MS) {
+    risks.push({
+      code: "short-recovery-window",
+      message: `Recovery comes ${spanText(window)} after the end. After that the locker can take back anything still unclaimed, vested tokens included.`,
+    });
+  }
+  if (terms.vesting.length > MAX_TESTED_BUNDLE) {
+    risks.push({
+      code: "large-bundle",
+      message: `${terms.vesting.length} assets in one schedule. Claims cost more with each asset, and Cadence's tests cover up to ${MAX_TESTED_BUNDLE}.`,
+    });
+  }
+  if (lockAddress) {
+    const { stakeCredentialHash, stakeScriptCredentialHash } = deserializeAddress(lockAddress);
+    const stake = stakeCredentialHash || stakeScriptCredentialHash;
+    if (stake) {
+      risks.push({
+        code: "staked-lock",
+        message: `The lock is delegated through stake credential ${stake.slice(0, 8)}…, chosen by the creator, who can collect staking rewards on the locked ADA.`,
+      });
+    }
+  }
+  return risks;
+}
+
 /** The value of an output holding `bundle`, keyed by unit. */
 function bundleValue(bundle: readonly VestedAsset[]): Record<string, bigint> {
   const value: Record<string, bigint> = {};
@@ -869,6 +923,8 @@ export type ScheduleStatus = "active" | "frozen" | "claimed" | "cancelled" | "re
 export type ScheduleLineage = {
   /** The schedule output created by the BatchCert mint transaction. */
   origin: OutRef;
+  /** That output's address; its stake part is the creator's choice. */
+  lockAddress: string;
   datum: CadenceDatum;
   /** The batch is certified and this schedule's lineage is unambiguous. */
   certified: boolean;
@@ -1019,6 +1075,7 @@ async function traceSchedule(
     over: Partial<ScheduleLineage> & Pick<ScheduleLineage, "status" | "liveUtxo">,
   ): ScheduleLineage => ({
     origin: { txHash: origin.txHash, outputIndex: origin.outputIndex },
+    lockAddress: origin.address,
     datum,
     certified: true,
     currentDatum,

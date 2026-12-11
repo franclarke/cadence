@@ -1,4 +1,5 @@
 import { type ChangeEvent, cloneElement, type ReactElement, useMemo, useRef, useState } from "react";
+import { scheduleRisks } from "cadence-off-chain";
 
 import { Link, useTitle } from "../app/router";
 import { type Review, TxFlow } from "../components/TxFlow";
@@ -58,6 +59,13 @@ export function CreatePage() {
         recoveryDays: Number(recoveryDays),
       }),
     [rows, recoveryDays, locker?.hash],
+  );
+  const risks = useMemo(
+    () =>
+      checked.schedules
+        .map((s, i) => ({ row: i + 1, risks: scheduleRisks(s) }))
+        .filter((r) => r.risks.length > 0),
+    [checked.schedules],
   );
   const errorsFor = (row: number, field: RowError["field"]) => checked.errors.filter((e) => e.row === row && e.field === field);
 
@@ -320,6 +328,18 @@ export function CreatePage() {
             nobody but the beneficiary can touch vested funds.
           </p>
         </div>
+        {checked.errors.length === 0 && risks.length > 0 && (
+          <Notice tone="warning" title="Certification will accept these terms, but your beneficiaries may not">
+            <ul>
+              {risks.map((r) => (
+                <li key={r.row}>
+                  Schedule {r.row}: {r.risks.map((x) => x.message).join(" ")}
+                </li>
+              ))}
+            </ul>
+            <p>A window of 30 days or more gives people time to claim. Your batch page will show this note to anyone who opens it.</p>
+          </Notice>
+        )}
         {showErrors && checked.errors.filter((e) => e.row === 0).map((e) => <p key={e.message} className="field-error">{e.message}</p>)}
       </section>
 
