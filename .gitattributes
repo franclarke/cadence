@@ -1,0 +1,2 @@
+*.sh text eol=lf
+on-chain/aiken.lock text eol=lf
