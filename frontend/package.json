@@ -1,0 +1,35 @@
+{
+  "name": "cadence-frontend",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Cadence Preprod web dApp: public unlock calendar, certified batch creation, claim and revoke with a CIP-30 wallet",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/bundle-smoke.mjs"
+  },
+  "dependencies": {
+    "@contracts-library/meshjs": "0.2.0",
+    "@meshsdk/core": "2.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "dotenv": "16.6.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.2",
+    "vite-plugin-node-polyfills": "0.28.0",
+    "vitest": "5.1.2"
+  }
+}

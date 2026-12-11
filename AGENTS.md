@@ -101,9 +101,9 @@ Never merge any on-chain change that violates these 9 invariants (detailed in [`
 ## Commands & Repo Hygiene
 
 ```bash
-just build                 # Build Aiken blueprint -> blueprint/plutus.json, then off-chain TS
-just test                  # Run Aiken tests, off-chain unit tests, and Yaci DevKit E2E tests
-just frontend              # Launch the Preprod web dApp (configured via .env.example)
+just build                 # Build Aiken blueprint -> blueprint/plutus.json, then off-chain TS, then frontend
+just test                  # Run Aiken tests, off-chain + frontend unit tests, bundle smoke, and Yaci DevKit E2E
+just frontend              # Launch the Preprod web dApp (key: frontend/.env.example)
 just clean                 # Clean build artifacts
 ```
 

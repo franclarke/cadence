@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "cadence-off-chain": ["../off-chain/dist/index.d.ts"],
+      "@deployment/preprod.json": ["../off-chain/deployments/preprod.json"],
+      "@meshsdk/core": ["./node_modules/@meshsdk/core"],
+      "@contracts-library/meshjs": ["./node_modules/@contracts-library/meshjs"]
+    }
+  },
+  "include": ["src", "server", "scripts", "vite.config.ts"]
+}

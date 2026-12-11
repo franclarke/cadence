@@ -10,6 +10,7 @@ cadence/
 ├── AGENTS.md                   # Guidance for AI coding agents (CLAUDE.md imports it)
 ├── on-chain/                   # Aiken
 ├── off-chain/                  # MeshJS (TypeScript)
+├── frontend/                   # Preprod web dApp (Vite + React, CIP-30)
 ├── devnet/                     # Yaci DevKit (TypeScript)
 ├── blueprint/                  # CIP-57 Plutus blueprint (drop or build plutus.json here)
 ├── spec/                       # Protocol specification (plain Markdown)
@@ -46,6 +47,15 @@ The `off-chain/` directory contains the transaction building and submission logi
 ```bash
 just build-off-chain
 just test-off-chain
+```
+
+## Frontend: Preprod web dApp
+
+The `frontend/` directory is the web app: the unlock calendar and lineage check for certified batches, batch creation, and claim and revoke with a Lace or Eternl wallet on Preprod. The Preprod provider key stays on the local server, behind a same-origin proxy. See [`frontend/README.md`](frontend/README.md).
+
+```bash
+cp frontend/.env.example frontend/.env.local   # one Preprod key
+just frontend                                   # http://localhost:5173
 ```
 
 ## contracts-library (beta)

@@ -40,6 +40,8 @@ just -f off-chain/Justfile status              # live Settings + per-step status
 just -f off-chain/Justfile lineage <batch_id>  # certified lineage of the demo batch
 ```
 
+The web app (`just frontend`, see [`frontend/README.md`](../frontend/README.md)) opens on this demo batch. It verifies the batch's lineage and the live Settings through the Preprod provider before it shows the batch as certified. The 2-of-3 revoke above is an external, multi-key action. The app shows a quorum revoker but never signs for one.
+
 ## Recovery
 
 Re-run the same command after any interruption: timeout, crash, rate limit or Ctrl-C.

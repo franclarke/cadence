@@ -1,0 +1,49 @@
+# Frontend component (Vite + React + CIP-30) — Cadence Preprod web dApp
+# Part of cadence
+#
+# The app imports the browser-safe `cadence-off-chain` library from
+# ../off-chain/dist and the deployment record from
+# ../off-chain/deployments/preprod.json, so `prepare` builds the blueprint (if
+# missing) and the off-chain library first.
+#
+# Chain access goes through a same-origin Preprod proxy that the dev and
+# preview servers mount at /api/preprod/. The provider key is read on the
+# server from DEMETER_API_KEY, BLOCKFROST_API_KEY or VITE_BLOCKFROST_API_KEY
+# (process env, then frontend/.env.local); it never reaches the browser bundle.
+# See README.md and .env.example.
+
+# Install the pinned dependencies only when needed: node_modules is missing,
+# or package-lock.json changed since the last install.
+_install:
+    @if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then npm ci --no-fund --no-audit --loglevel=error; fi
+
+# Build the Aiken blueprint if it is missing, then the off-chain library.
+prepare:
+    @if [ ! -f ../blueprint/plutus.json ]; then just -f ../on-chain/Justfile build; fi
+    @just -f ../off-chain/Justfile build
+
+# Start the dev server with the Preprod proxy (http://localhost:5173). Extra
+# arguments go to Vite, e.g. `just frontend --port 5300`.
+dev *args: _install prepare
+    @npm run --silent dev -- {{args}}
+
+# Type-check and build the static client into dist/.
+build: _install prepare
+    @npm run --silent build
+
+# Serve dist/ with the same Preprod proxy (http://localhost:4173).
+preview *args: build
+    @npm run --silent preview -- {{args}}
+
+# Unit tests (vesting math, forms, CSV, proxy, env), then the bundle smoke check.
+test: _install prepare
+    @npm run --silent test
+    @npm run --silent smoke
+
+# Production build with sentinel keys: no key and no Node built-in in dist/,
+# and the bundled chain module derives the recorded Preprod script hashes.
+smoke: _install prepare
+    @npm run --silent smoke
+
+clean:
+    @rm -rf node_modules dist

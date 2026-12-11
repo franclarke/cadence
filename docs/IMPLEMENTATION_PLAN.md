@@ -123,6 +123,7 @@
   - Add a browser-bundle smoke check (production build that imports `CadenceContract` and derives the script hashes) before the Phase 4 exit gate.
 - Works with **ONE judge wallet (Lace or Eternl on Preprod)** AND displays verified Preprod data even before connecting a wallet.
 - Expose **`just frontend`** recipe in root `Justfile` + `frontend/.env.example` (single `NEXT_PUBLIC_BLOCKFROST_API_KEY` or `VITE_BLOCKFROST_API_KEY` supporting both standard Blockfrost Preprod and Demeter Blockfrost-R!).
+  - As built: the key (`DEMETER_API_KEY`, `BLOCKFROST_API_KEY` or `VITE_BLOCKFROST_API_KEY`) is read only by the Vite dev/preview server, which proxies a fixed allow-list of Preprod routes at same-origin `/api/preprod/`; `envPrefix` is `CADENCE_PUBLIC_`, so no key is inlined into the bundle (see `frontend/README.md`).
 
 ### Exact 4 Views (Matching the 90-Second Judge Demo)
 1. **Public Unlock Calendar & Lineage Audit (`/batch/[batchId]` — default landing view shows our live Preprod demo batch):**
@@ -143,6 +144,8 @@
 ### Phase 4 Exit Gate (`H+56`)
 - `just frontend` boots in one command with a Preprod API key.
 - Tested end-to-end with a real Lace/Eternl Preprod wallet (create batch → claim → revoke → inspect explorer links) and verified on desktop & mobile widths.
+
+Verified locally with live Preprod reads on desktop and at 375 px. The browser built and evaluated unsigned create and claim transactions against Preprod. Completing the gate still requires a connected Lace or Eternl test wallet to sign and confirm the full sequence.
 
 ---
 
