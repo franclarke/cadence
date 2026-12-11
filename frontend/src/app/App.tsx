@@ -4,6 +4,7 @@ import { AuditPage } from "../pages/AuditPage";
 import { BatchPage } from "../pages/BatchPage";
 import { CreatePage } from "../pages/CreatePage";
 import { ManagePage } from "../pages/ManagePage";
+import { PricingPage } from "../pages/PricingPage";
 import { Link, matchRoute, usePath, useTitle } from "./router";
 
 const NAV = [
@@ -11,6 +12,7 @@ const NAV = [
   { href: "/create", label: "Create", match: (name: string) => name === "create" },
   { href: "/manage", label: "My schedules", match: (name: string) => name === "manage" },
   { href: "/audit", label: "Protocol", match: (name: string) => name === "audit" },
+  { href: "/pricing", label: "Pricing", match: (name: string) => name === "pricing" },
 ];
 
 export function App() {
@@ -51,6 +53,7 @@ export function App() {
         {route.name === "create" && <CreatePage />}
         {route.name === "manage" && <ManagePage />}
         {route.name === "audit" && <AuditPage />}
+        {route.name === "pricing" && <PricingPage />}
         {route.name === "not-found" && <NotFound />}
       </main>
       <footer className="footer">

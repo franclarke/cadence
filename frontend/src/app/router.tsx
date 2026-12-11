@@ -1,6 +1,6 @@
 import { type AnchorHTMLAttributes, type MouseEvent, useEffect, useSyncExternalStore } from "react";
 
-// Four routes do not need a routing library: History API + one listener.
+// Five routes do not need a routing library: History API + one listener.
 
 const EVENT = "cadence:navigate";
 
@@ -29,6 +29,7 @@ export type Route =
   | { name: "create" }
   | { name: "manage" }
   | { name: "audit" }
+  | { name: "pricing" }
   | { name: "not-found" };
 
 export function matchRoute(path: string, defaultBatchId: string): Route {
@@ -39,6 +40,7 @@ export function matchRoute(path: string, defaultBatchId: string): Route {
   if (clean === "/create") return { name: "create" };
   if (clean === "/manage") return { name: "manage" };
   if (clean === "/audit") return { name: "audit" };
+  if (clean === "/pricing") return { name: "pricing" };
   return { name: "not-found" };
 }
 

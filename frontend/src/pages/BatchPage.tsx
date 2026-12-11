@@ -4,11 +4,11 @@ import { CredentialView } from "../components/credential";
 import { statusLabel } from "../components/status";
 import { Timeline } from "../components/Timeline";
 import { Badge, downloadText, ExternalLink, Hash, Loading, Notice, TxLink, useAsync } from "../components/ui";
-import { navigate, useTitle } from "../app/router";
+import { Link, navigate, useTitle } from "../app/router";
 import { BATCH_ID, loadBatch, type BatchView, type ScheduleView } from "../lib/batch";
 import { blueprintReady, cadence, readLiveSettings, scriptChecks, settingsRef, type LiveSettings } from "../lib/chain";
 import { addressUrl, DEMO_BATCH_ID, demo, demoLabels, repoFile, tokenUrl } from "../lib/deployment";
-import { formatAmount, formatQuantity, formatUtc, LOVELACE, shortHash, unitLabel } from "../lib/format";
+import { formatAmount, formatQuantity, formatUtc, formatUtcDate, LOVELACE, shortHash, unitLabel } from "../lib/format";
 import { useChainStatus } from "../lib/status";
 import type { TimelineRow } from "../lib/timeline";
 import { describeError } from "../lib/tx";
@@ -70,10 +70,15 @@ export function BatchPage({ batchId, isDefault }: { batchId: string; isDefault: 
 
   return (
     <div className="page">
+      {isDefault && <Intro />}
       <header className="page-head">
         <div>
           <p className="eyebrow">{isDemo ? "Unlock calendar · Preprod demo batch" : "Unlock calendar · Preprod"}</p>
-          <h1>Batch {shortHash(batchId, 8, 8)}</h1>
+          {isDefault ? (
+            <h2 className="page-title">Live example: batch {shortHash(batchId, 8, 8)}</h2>
+          ) : (
+            <h1>Batch {shortHash(batchId, 8, 8)}</h1>
+          )}
           <div className="head-meta">
             <Hash value={batchId} head={16} tail={12} />
             <CertificationBadge state={state} canVerify={canVerify} />
@@ -103,6 +108,53 @@ export function BatchPage({ batchId, isDefault }: { batchId: string; isDefault: 
       {canVerify && state.status === "error" && <LoadError error={state.error} onRetry={reload} />}
       {canVerify && state.status === "ok" && <BatchBody verified={state.value} onRefresh={reload} />}
     </div>
+  );
+}
+
+function Intro() {
+  return (
+    <section className="intro" aria-labelledby="intro-heading">
+      <div className="intro-copy">
+        <p className="eyebrow">Cadence · token vesting on Cardano</p>
+        <h1 id="intro-heading">Token vesting anyone can check</h1>
+        <p className="lede">
+          Lock tokens for your team, investors and contributors, with a cliff if you want one. Stop a contributor's schedule when
+          they leave without touching what they already earned. Every batch gets an on-chain certificate and a public calendar,
+          so anyone can verify the allocation instead of trusting a slide.
+        </p>
+        <div className="intro-actions">
+          <Link href="/create" className="btn btn-primary">
+            Create a certified batch
+          </Link>
+          <Link href="/pricing" className="btn">
+            Pricing
+          </Link>
+          <a href="#calendar-heading" className="btn-text">
+            See a live batch below
+          </a>
+        </div>
+      </div>
+      <ol className="intro-steps">
+        <li>
+          <p>
+            <strong>Set the terms.</strong> Start, cliff, end, and whether you can revoke. Fill a form or upload a CSV of up to 20
+          schedules.
+          </p>
+        </li>
+        <li>
+          <p>
+            <strong>Lock and certify.</strong> One transaction locks every schedule. The batch_cert policy checks each one on-chain and
+          mints the batch's certificate.
+          </p>
+        </li>
+        <li>
+          <p>
+            <strong>Share the calendar.</strong> Anyone with the batch link sees what's locked, vested, claimed and revoked, rebuilt
+          from the chain.
+          </p>
+        </li>
+      </ol>
+    </section>
   );
 }
 
@@ -254,11 +306,12 @@ function BatchBody({ verified, onRefresh }: { verified: Verified; onRefresh: () 
             now={batch.now}
             details={(row) => <ScheduleDetails schedule={byRef.get(row.key)!} mine={connected?.keyHashes ?? []} />}
           />
-          <ScheduleTable batch={batch} />
         </section>
 
         <Receipt verified={verified} />
       </div>
+
+      <ScheduleTable batch={batch} />
     </>
   );
 }
@@ -427,6 +480,21 @@ function FigureRows({ f }: { f: UnitFigures }) {
   );
 }
 
+const RISK_LABEL: Record<ScheduleView["risks"][number]["code"], string> = {
+  "short-recovery-window": "Short recovery window",
+  "large-bundle": "Many assets",
+  "staked-lock": "Delegated lock",
+};
+
+function DateCell({ ms }: { ms: number }) {
+  return (
+    <td className="num">
+      {formatUtcDate(ms)}
+      <span className="muted block">{formatUtc(ms).slice(11)}</span>
+    </td>
+  );
+}
+
 function ScheduleTable({ batch }: { batch: BatchView }) {
   return (
     <div className="table-wrap" role="region" aria-labelledby="table-caption" tabIndex={0}>
@@ -446,6 +514,7 @@ function ScheduleTable({ batch }: { batch: BatchView }) {
             <th scope="col">End</th>
             <th scope="col">Recovery</th>
             <th scope="col">Revocable</th>
+            <th scope="col">Terms to check</th>
           </tr>
         </thead>
         <tbody>
@@ -460,10 +529,11 @@ function ScheduleTable({ batch }: { batch: BatchView }) {
               <td className="num-col num">
                 {s.figures.length > 0 ? s.figures.map((f) => formatAmount(f.claimed, f.unit)).join(" + ") : "—"}
               </td>
-              <td className="num">{formatUtc(s.datum.cliffTime)}</td>
-              <td className="num">{formatUtc(s.datum.base.endTime)}</td>
-              <td className="num">{formatUtc(s.datum.base.recoveryTime)}</td>
+              <DateCell ms={s.datum.cliffTime} />
+              <DateCell ms={s.datum.base.endTime} />
+              <DateCell ms={s.datum.base.recoveryTime} />
               <td>{s.revocable ? "Yes" : "No"}</td>
+              <td>{s.risks.length === 0 ? "None" : s.risks.map((r) => RISK_LABEL[r.code]).join(", ")}</td>
             </tr>
           ))}
         </tbody>
