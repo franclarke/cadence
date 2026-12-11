@@ -6,7 +6,7 @@ Cadence locks tokens for a team, its investors and its contributors, and release
 
 It's live on Cardano Preprod. It's built on top of IOG's [Contracts Library](https://github.com/input-output-hk/contracts-library) `v0.2.0`, not as a fork of it.
 
-[Live Preprod evidence](#it-works-on-preprod) · [Try it in 5 minutes](#try-it-in-5-minutes) · [Protocol spec](spec/cadence.md) · [Cliff proposal for Contracts Library](docs/UPSTREAM_CLIFF_PROPOSAL.md)
+[Live Preprod evidence](#it-works-on-preprod) · [Addresses and policy IDs](#deployed-on-preprod) · [Try it in 5 minutes](#try-it-in-5-minutes) · [Business model](#business-model) · [Pitch (PDF)](docs/pitch/cadence-pitch.pdf) · [Protocol spec](spec/cadence.md) · [Team](#team)
 
 ---
 
@@ -38,7 +38,7 @@ There's also a quieter problem underneath. If the lock transaction is built wron
 | Lock validation | Left to the off-chain builder. The [linear vesting audit follow-up (Issue #93)](https://github.com/input-output-hk/contracts-library/issues/93) tracks the findings. |
 | Many schedules at once | Each lock stands alone. Nothing ties a group of locks together or proves the group is complete. |
 
-**Other chains.** On EVM chains, [Sablier](https://sablier.com/vesting) has cliffs and [cancelable streams](https://docs.sablier.com/concepts/protocol/stream-types), where the sender can recover only the part that hasn't streamed yet. On Solana, [Streamflow](https://streamflow.finance) offers the same, with cliff and cancel options for its streams. Sablier has published an [analysis of more than 500,000 vesting streams](https://blog.sablier.com/analyzing-500k-vesting-streams-patterns-and-insights). On those chains this is a product category with real usage, not a side feature. Cardano doesn't have that yet.
+**Other chains.** On EVM chains, [Sablier](https://sablier.com/vesting) has cliffs and [cancelable streams](https://docs.sablier.com/concepts/protocol/stream-types), where the sender can recover only the part that hasn't streamed yet. On Solana, [Streamflow](https://streamflow.finance) offers the same, with cliff and cancel options for its streams. Sablier has published an [analysis of more than 500,000 vesting streams](https://blog.sablier.com/analyzing-500k-vesting-streams-patterns-and-insights). On those chains this is a product category with real usage, not a side feature. Cardano has a few vesting tools too, like [ADA Orca](https://adaorca.io/vest)'s token vesting, but I couldn't find one that certifies a whole allocation on-chain or lets a company stop a schedule without taking back what was already earned.
 
 ## What Cadence does
 
@@ -120,17 +120,22 @@ Everything below is a confirmed Preprod transaction. The [deployment record](off
 | Claim | 2.500304 tADA released from the first schedule; 2.499696 tADA stayed locked | [68392eab…](https://preprod.cexplorer.io/tx/68392eabf7a2f6063379c0c479c9c56aa35ce96ffbb8176a705a3c1e9826a095) |
 | Revoke | The second schedule was revoked before its cliff, so all 5 tADA went back and nothing was owed | [c6019645…](https://preprod.cexplorer.io/tx/c60196453b99278bec12db8538db3c86ca0d15c25549d320d54913d0d37d4e19) |
 
-**Script identities on Preprod:**
+The browser run created its own certified batch, ID `40df9c7aa985a749462a57427f9afe0e26922add4759cc6525999bc95a8d653f` (the `BatchCert` asset name, minted in the Create transaction), and both later transactions trace back to it. The [Preprod runbook](docs/PREPROD.md#browser-run-with-lace) lists these transactions too.
 
-| Script | Hash |
-| :--- | :--- |
-| `cadence_vesting` | `bef1f7b88116ce9ef3bccd1b409bc1d72fefd2104a36b4c44de3a9e4` |
-| `batch_cert` (policy) | `aaf174498f5eb8d6f353d69e7edd86ca7bd4139ab9f1adb7767201b9` |
-| `quorum_auth` | `8a73b141cdd4119eb9ea7d414af31dfbb74400b3076ea8378081cc68` |
-| Cadence `Settings` (policy) | `7191d10ae5091b0d6934f6b4f4d2dbb9a083442536306cf27858453f` |
-| `WalletConfig` `Settings` (policy) | `fc85943be76135622985b4e41071302200a5fa069c2b2059c94dfe32` |
+### Deployed on Preprod
 
-The frontend's test suite rebuilds all of these from the blueprint and fails if any of them differ from the recorded deployment.
+| What | Script hash / policy ID | Address |
+| :--- | :--- | :--- |
+| `cadence_vesting` (spend) | `bef1f7b88116ce9ef3bccd1b409bc1d72fefd2104a36b4c44de3a9e4` | [`addr_test1wzl0raacsytva8hnhnx3ksymc8tjlm7jzp9rddxyfh36neqdmxa6c`](https://preprod.cexplorer.io/address/addr_test1wzl0raacsytva8hnhnx3ksymc8tjlm7jzp9rddxyfh36neqdmxa6c) |
+| `batch_cert` (mint) | policy `aaf174498f5eb8d6f353d69e7edd86ca7bd4139ab9f1adb7767201b9` | none, it's a minting policy |
+| `quorum_auth` (withdraw-0 / publish) | `8a73b141cdd4119eb9ea7d414af31dfbb74400b3076ea8378081cc68` | reward address `stake_test17z988v2peh2pr84eaf75zjhnrhamw3qqkvrka2phszquc6qra3rkw` (registered; used by the [2-of-3 revoke](https://preprod.cexplorer.io/tx/862de5524a68db64e4101c9edc69d6b5851796ca7848b8ef3575fae84d19463c)) |
+| Cadence `Settings` (Contracts Library) | policy `7191d10ae5091b0d6934f6b4f4d2dbb9a083442536306cf27858453f` | [`addr_test1wpcer5g2u5y3krtfxnmtfaxjmwu6pq6yy5mrqm8j0pvy20ccvjlfu`](https://preprod.cexplorer.io/address/addr_test1wpcer5g2u5y3krtfxnmtfaxjmwu6pq6yy5mrqm8j0pvy20ccvjlfu) |
+| `WalletConfig` `Settings` (Contracts Library) | policy `fc85943be76135622985b4e41071302200a5fa069c2b2059c94dfe32` | governed by the 2-of-3 native script `92c7f95d12e8cf1174068eced390bfbc21f226a8cd5b05f263520670` |
+| Smart Wallet (Contracts Library) | `27bf78bb5eff840015fcb498a8e1044afe0ea0fe0035a4cdeb77e828` | [`addr_test1wqnm779mtmlcgqq4lj6f328pq390ur4qlcqrtfxdadm7s2q283dt5`](https://preprod.cexplorer.io/address/addr_test1wqnm779mtmlcgqq4lj6f328pq390ur4qlcqrtfxdadm7s2q283dt5) |
+| Smart Wallet `fee_cap` (Contracts Library) | `328dcc5129899b51e460a5596eb7b582aa5442aa045e951f5bf08f99` | registered with the wallet |
+| Demo batch | `BatchCert` asset name `add9bdb579ec4343db6c3ee821431b5089283bc2fde7c4d035c30b83665206c0` | open it at `/batch/<id>` in the app |
+
+The frontend's test suite rebuilds every hash in this table from the blueprint and fails if any of them differ from the [deployment record](off-chain/deployments/preprod.json).
 
 ## Try it in 5 minutes
 
@@ -147,7 +152,7 @@ cp frontend/.env.example frontend/.env.local  # add ONE Preprod key (Demeter or 
 just frontend                                 # http://localhost:5173
 ```
 
-Without a key the app still opens, but it shows the recorded demo marked as unverified. With a key, it reads everything live from Preprod. The key stays on your machine's dev server, behind a same-origin proxy, and never reaches the browser. The [frontend README](frontend/README.md) explains how.
+On Windows PowerShell, use `Copy-Item frontend/.env.example frontend/.env.local`. The app reads Preprod through Demeter or Blockfrost; Koios isn't supported. Without a key the app still opens, but it shows the recorded demo marked as unverified. With a key, it reads everything live from Preprod. The key stays on your machine's dev server, behind a same-origin proxy, and never reaches the browser. The [frontend README](frontend/README.md) explains how.
 
 **To run the whole lifecycle yourself**, use Lace or Eternl on Preprod with about 15 test ADA from the [faucet](https://docs.cardano.org/cardano-testnets/tools/faucet):
 
@@ -161,9 +166,9 @@ Without a key the app still opens, but it shows the recorded demo marked as unve
 
 | Suite | Tests |
 | :--- | :--- |
-| Aiken (on-chain) | 149: 135 unit and 14 property tests, including negative tests for the attacks in the threat model |
-| Off-chain library (Vitest) | 187 |
-| Frontend (Vitest) | 36, plus a bundle check that no key or Node built-in reaches the browser |
+| Aiken (on-chain) | 150: 136 unit and 14 property tests, including negative tests for the attacks in the threat model |
+| Off-chain library (Vitest) | 191 |
+| Frontend (Vitest) | 43, plus a bundle check that no key or Node built-in reaches the browser |
 | Yaci DevKit end to end | 16 tests with real transactions on a local chain: claim before the cliff refused, partial claims, 2-of-3 revoke, irrevocable schedule refused, underfunded schedule and underpaid fee refused, stolen `recovery_time` refused, pause blocks new batches but **never** blocks claims, cancel after recovery, a 20-schedule benchmark |
 
 All of it passed from a fresh clone of this repository, with zero skipped tests. The [implementation plan](docs/IMPLEMENTATION_PLAN.md) records each gate.
@@ -186,20 +191,38 @@ cadence/
 ├── devnet/        Yaci DevKit local chain
 ├── blueprint/     The compiled contracts (CIP-57), the only bridge between on-chain and off-chain
 ├── spec/          The protocol specification
-└── docs/          Preprod runbook, cliff proposal, implementation plan
+└── docs/          Preprod runbook, cliff proposal, pitch, implementation plan
 ```
 
 The [spec](spec/cadence.md) is the source of truth. Every validator rule and every invariant is written there first, and the code follows it.
+
+### What I wrote and what I reused
+
+| Part | Origin |
+| :--- | :--- |
+| Repository scaffold: Justfiles, devnet scripts, blueprint wiring, `.env` seam | Generated by [`cardano-init`](https://github.com/input-output-hk/cardano-init) `0.6.1` (first commit). Its example `giftcard` validator was removed; `cli.ts`, `node.ts`, `settings.ts` and `protocol_settings.ak` were rewritten for Cadence |
+| Linear vesting, `Settings`, Smart Wallet / `WalletConfig` | [Contracts Library](https://github.com/input-output-hk/contracts-library) `v0.2.0` (Aiken and `@contracts-library/meshjs`), used as dependencies, unmodified |
+| Transactions, wallets, local chain | [MeshJS](https://meshjs.dev) `2.0.1`, CIP-30 wallets, [Yaci DevKit](https://github.com/bloxbean/yaci-devkit) |
+| `cadence_vesting`, `batch_cert`, `quorum_auth` and their 150 tests | New in this hackathon |
+| Off-chain library: datum codecs, builders, lineage verifier, Preprod installer, E2E suite | New |
+| Web app and its Preprod key proxy | New |
+| [Spec](spec/cadence.md), [cliff proposal](docs/UPSTREAM_CLIFF_PROPOSAL.md), [pitch](docs/pitch/cadence-pitch.pdf) | New |
 
 **Giving back upstream.** The cliff is useful on its own, so I wrote it up as an [additive proposal for Contracts Library](docs/UPSTREAM_CLIFF_PROPOSAL.md): a sibling validator, compatible with existing locks, with acceptance tests in the library's style.
 
 ## Business model
 
-The fee pays for the proof, not for the lock.
+The fee pays for the proof, not for the lock. The full reasoning, with numbers, is in the [pitch](docs/pitch/cadence-pitch.pdf), and the app has a [pricing page](frontend/src/pages/PricingPage.tsx) at `/pricing`.
 
-- **Certification fee.** Each schedule in a certified batch pays a flat ADA fee to the protocol treasury. It's 2 ADA on Preprod. The amount lives in a `Settings` UTxO, so it can change without redeploying anything. The admin can also pause **new** batches, but never claims; that's enforced on-chain and tested.
-- **The contracts stay open.** Anyone can lock funds in `cadence_vesting` directly and skip the fee. They just don't get the `BatchCert`, the on-chain checks or the verified calendar. That's the point: what people pay for is something others can trust.
-- **What I'd build next as a paid tier:** hosted calendars for projects, payroll-style CSV management, notifications before cliffs and recovery dates, and an API so explorers and launchpads can show verified unlocks. An open protocol with paid tooling on top.
+**Who pays first.** Projects launching a token on Cardano. They already pay for vesting elsewhere: Team Finance charges about $100 per vesting contract and Bitbond $99 ([comparison](https://www.bitbond.com/resources/best-token-vesting-tools)), while [Streamflow](https://streamflow.finance) and [UNCX](https://uncx.network) take a percentage of the locked value. On Cardano a launch needs the same thing, plus something those tools don't give: a public, certified view of the whole allocation that investors can check.
+
+**How Cadence charges.**
+
+- **Certification fee, on-chain.** Each schedule in a certified batch pays a flat ADA fee to the protocol treasury. It's 2 ADA on Preprod to keep testing cheap. For mainnet the plan is around 25 ADA per schedule, so a typical launch with 20 to 40 schedules pays roughly 500 to 1,000 ADA once. The amount lives in a `Settings` UTxO, so it changes without redeploying anything. The admin can pause **new** batches but never claims; that's enforced on-chain and tested.
+- **Paid tooling for teams that pay contributors.** Revocable schedules are payroll, not a one-off: people join and leave every month. A subscription covers hosted calendars, CSV management, alerts before cliffs and recovery dates, and exports for accounting.
+- **The contracts stay open.** Anyone can lock funds in `cadence_vesting` directly and skip the fee. They just don't get the `BatchCert`, the on-chain checks or the verified calendar. What people pay for is something others can trust.
+
+**Honest size.** Cardano's DeFi market is small today, around $39M in TVL on [DefiLlama](https://defillama.com/chain/cardano), and launches are counted in dozens a year, not thousands. Cadence won't be a big business on fees alone in year one. It becomes one if it's the default way Cardano launches and treasury-funded teams show their allocations, and the same proof layer can serve explorers, launchpads and listing sites.
 
 ## Where this can go
 
@@ -211,11 +234,17 @@ The fee pays for the proof, not for the lock.
 ## Honest limitations
 
 - **`recovery_time` is a real deadline.** This comes from the library: after `recovery_time`, the locker can take back whatever the beneficiary left unclaimed, including vested tokens. Cadence's guarantee is exact: *before `recovery_time`, nobody can touch vested funds.* The app shows the date on every schedule, and the demo sets it months in the future.
+- **"Certified" means well-formed, not generous.** `batch_cert` checks that every schedule is internally valid and funded, but it only requires `recovery_time` to be after `end_time`. A locker could certify a schedule whose recovery comes one second after the end. The app flags any schedule whose recovery window is shorter than 30 days, on the batch page and before signing.
+- **The lock's stake credential is free.** Certified outputs pay to the vesting script, but the batch creator chooses the stake part of that address, so the locker can earn staking rewards on locked ADA. The app shows it on each schedule.
 - **Certification is verified by lineage.** Anyone can send funds to the vesting address without going through `batch_cert`. Those locks still follow the vesting rules, but they aren't certified. The app follows the chain from the `BatchCert` mint and marks anything it can't prove as not certified.
 - **Batch size.** About 20 schedules per transaction. Larger allocations become several batches.
 - **Pre-release dependency.** Contracts Library `v0.2.0` is a pre-release, and Cadence hasn't had an external audit yet. Preprod only for now.
 - **The demo quorum is a demo.** The three 2-of-3 keys on Preprod come from one test wallet. They show the mechanics, not independent custody.
 - **The key proxy runs with the dev server.** `just frontend` and `vite preview` include it. A static host serving only `dist/` shows the recorded demo, unverified.
+
+## Team
+
+Solo entry by **Francisco Clarke** ([@franclarke](https://github.com/franclarke)): protocol design, contracts, off-chain library, web app and business model.
 
 ## How I built it
 

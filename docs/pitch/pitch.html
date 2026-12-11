@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cadence pitch</title>
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  :root {
+    --text: #0f172a; --text-2: #334155; --muted: #64748b; --line: #e2e8f0;
+    --surface: #f8fafc; --blue: #1d4ed8; --blue-soft: #dbeafe; --blue-deep: #1e3a8a;
+    --green: #15803d; --amber: #a16207;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .slide { width: 1280px; height: 720px; padding: 64px 80px 56px; position: relative;
+    display: flex; flex-direction: column; gap: 24px; page-break-after: always; overflow: hidden; }
+  .slide:last-child { page-break-after: auto; }
+  .kicker { font-size: 15px; font-weight: 650; color: var(--blue); letter-spacing: 0.04em; text-transform: uppercase; }
+  h1 { font-size: 56px; line-height: 1.08; margin: 0; letter-spacing: -0.02em; }
+  h2 { font-size: 38px; line-height: 1.15; margin: 0; letter-spacing: -0.015em; }
+  p, li { font-size: 21px; line-height: 1.45; color: var(--text-2); margin: 0; }
+  ul { margin: 0; padding-left: 26px; display: grid; gap: 10px; }
+  .lede { font-size: 25px; color: var(--text-2); max-width: 980px; }
+  .foot { position: absolute; left: 80px; right: 80px; bottom: 28px; display: flex; justify-content: space-between;
+    font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+  .cols { display: grid; gap: 24px; }
+  .c2 { grid-template-columns: 1fr 1fr; } .c3 { grid-template-columns: repeat(3, 1fr); } .c4 { grid-template-columns: repeat(4, 1fr); }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 22px 24px; background: var(--surface); display: grid; gap: 10px; align-content: start; }
+  .card h3 { margin: 0; font-size: 22px; }
+  .card p, .card li { font-size: 18px; }
+  .card.main { border: 2px solid var(--blue); background: #fff; }
+  .big { font-size: 40px; font-weight: 700; color: var(--text); letter-spacing: -0.02em; }
+  .unit { font-size: 16px; color: var(--muted); font-weight: 500; letter-spacing: 0; } .big .unit { display: block; margin-top: 2px; }
+  table { border-collapse: collapse; width: 100%; font-size: 18px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--text-2); }
+  th { font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: var(--surface); }
+  td strong { color: var(--text); }
+  tr.us td { background: #eff6ff; }
+  .quote { border-left: 4px solid var(--blue); padding: 6px 0 6px 20px; font-size: 20px; color: var(--text-2); font-style: italic; }
+  .tag { display: inline-block; font-size: 14px; font-weight: 650; padding: 3px 10px; border-radius: 999px; background: var(--blue-soft); color: var(--blue-deep); }
+  .tag.planned { background: #f1f5f9; color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+  .steps { counter-reset: s; list-style: none; padding: 0; gap: 16px; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: start; }
+  .steps li::before { content: counter(s); width: 40px; height: 40px; border-radius: 50%; background: var(--blue-soft); color: var(--blue-deep);
+    display: grid; place-items: center; font-weight: 700; font-size: 18px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 15px; }
+  .title-slide { justify-content: center; gap: 28px; }
+  .title-slide h1 { font-size: 72px; }
+</style>
+</head>
+<body>
+
+<section class="slide title-slide">
+  <div class="kicker">Cardano DevX Hackathon · December 2026</div>
+  <h1>Cadence</h1>
+  <p class="lede"><strong style="color:var(--text)">Token vesting on Cardano that anyone can check.</strong> Cliffs, fair revocation, and an on-chain certificate for every allocation, with a public unlock calendar rebuilt from the chain.</p>
+  <p>Live on Preprod · built on IOG's Contracts Library v0.2.0 · open source</p>
+  <p class="muted">Francisco Clarke · github.com/franclarke/cadence</p>
+</section>
+
+<section class="slide">
+  <div class="kicker">The problem</div>
+  <h2>"Team tokens locked for 12 months" is taken on faith</h2>
+  <div class="cols c2">
+    <ul>
+      <li><strong>Are the tokens really locked?</strong> A tokenomics page is a promise; a team wallet can be emptied tomorrow.</li>
+      <li><strong>What if someone leaves?</strong> Either you keep paying them, or you claw back what they already earned.</li>
+      <li><strong>Where is the cliff?</strong> The most common shape in the industry; Contracts Library vesting is pure linear.</li>
+      <li><strong>Can anyone check the whole allocation?</strong> Not one lock: forty contributors, six investors, the advisors.</li>
+    </ul>
+    <div class="cols" style="gap:16px">
+      <div class="quote">"The on-chain code does not validate the lock. A malformed lock could produce a UTxO whose datum does not match its value [...] unwillingly locking the funds forever."</div>
+      <p class="small muted">Contracts Library vesting spec v0.2.0, §4.1. The audit follow-up is tracked in Issue #93 (COLD-02, CREA-01, CREA-02).</p>
+    </div>
+  </div>
+  <div class="foot"><span>Cadence</span><span>2</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">The product</div>
+  <h2>Three additions to Contracts Library, nothing forked</h2>
+  <div class="cols c3">
+    <div class="card"><h3>Cliffs</h3><p>Nothing claimable before the cliff, then everything accrued so far, then linear. Built on the library's own vesting math, unmodified.</p></div>
+    <div class="card"><h3>Fair revocation, opt-in</h3><p>Stopping a schedule returns only the unvested part. What was earned stays frozen for the beneficiary, enforced on-chain. Irrevocable stays irrevocable.</p></div>
+    <div class="card main"><h3>Certified batches</h3><p>One transaction locks up to 20 schedules. batch_cert checks each one on-chain, collects the fee and mints a BatchCert. Anyone can open the batch's calendar and verify it.</p></div>
+  </div>
+  <p>Organizations can lock and revoke as an M-of-N quorum, through Contracts Library's Smart Wallet. The admin can pause new batches, never claims.</p>
+  <div class="foot"><span>Cadence</span><span>3</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">It works</div>
+  <h2>Deployed on Preprod, tested on a real local chain</h2>
+  <div class="cols c4">
+    <div class="card"><div class="big num">150</div><p>Aiken tests, including negative tests for each attack in the threat model</p></div>
+    <div class="card"><div class="big num">191</div><p>Off-chain library tests: codecs, builders, lineage verifier</p></div>
+    <div class="card"><div class="big num">16</div><p>End-to-end tests with real transactions on Yaci DevKit</p></div>
+    <div class="card"><div class="big num">0.91 <span class="unit">ADA</span></div><p>Network fee for 20 schedules in one certified transaction</p></div>
+  </div>
+  <ul>
+    <li>A certified 60 tADA batch, a claim and a 2-of-3 quorum revoke, all confirmed on Preprod.</li>
+    <li>The same lifecycle run from the web app with a Lace wallet: create, claim, revoke.</li>
+    <li>The app verifies everything from the chain; it has no database to trust.</li>
+  </ul>
+  <div class="foot"><span>Cadence</span><span>4</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Who pays</div>
+  <h2>Start with token launches, grow with teams that pay contributors</h2>
+  <div class="cols c3">
+    <div class="card main"><span class="tag">First</span><h3>Token launches</h3><p>Team and investor locks are a line item already: EVM teams pay about $100 per vesting contract. On Cardano they also get proof investors can check.</p></div>
+    <div class="card"><span class="tag">Next</span><h3>Teams paying contributors</h3><p>Revocable schedules are payroll: people join and leave every month. Projects funded by Cardano's treasury (520M ADA proposed for 2027) pay vendors and contributors this way.</p></div>
+    <div class="card"><span class="tag">Channel</span><h3>Launchpads and trackers</h3><p>A certified calendar link is a trust signal a launchpad can show. Unlock data has paying buyers: Tokenomist and CryptoRank sell it from $24–69 a month.</p></div>
+  </div>
+  <div class="foot"><span>Cadence</span><span>5</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Competition</div>
+  <h2>A real category elsewhere, thin on Cardano</h2>
+  <table>
+    <thead><tr><th>Tool</th><th>Chains</th><th>Pricing</th><th>Focus</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Team Finance</strong></td><td>EVM</td><td class="num">~$100 per vesting contract</td><td>Locks and vesting for launches</td></tr>
+      <tr><td><strong>Bitbond Token Tool</strong></td><td>Several</td><td class="num">$99 per vesting setup</td><td>No-code token tools</td></tr>
+      <tr><td><strong>Streamflow / UNCX</strong></td><td>Solana / EVM</td><td>A percentage of the locked value</td><td>Streaming payments and locks</td></tr>
+      <tr><td><strong>Toku</strong></td><td>Several</td><td class="num">From $1,200 a month</td><td>Compliance and tax, priced for large teams</td></tr>
+      <tr><td><strong>ADA Orca</strong></td><td>Cardano</td><td>Not verified</td><td>Token vesting and distribution</td></tr>
+      <tr class="us"><td><strong>Cadence</strong></td><td>Cardano</td><td>Flat fee per certified schedule</td><td>Certified batch, cliff, fair revocation, public calendar</td></tr>
+    </tbody>
+  </table>
+  <p>None that I could find certifies a whole Cardano allocation on-chain or revokes without taking back what was earned.</p>
+  <p class="small muted">Prices from public listings, December 2026 (Bitbond's vesting tools comparison and vendor sites).</p>
+  <div class="foot"><span>Cadence</span><span>6</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Business model</div>
+  <h2>Pay for the proof, not for the lock</h2>
+  <div class="cols c3">
+    <div class="card"><h3>Open protocol</h3><div class="big">Free</div><p>Anyone can lock directly. No certificate, not on the public calendar.</p></div>
+    <div class="card main"><h3>Certified batch <span class="tag">Live on Preprod</span></h3><div class="big num">25 ADA <span class="unit">per schedule, mainnet plan</span></div><p>Paid once, on-chain, to the treasury. The fee lives in a Settings UTxO, so it changes without a redeploy. A 20-schedule launch pays 500 ADA.</p></div>
+    <div class="card"><h3>Teams <span class="tag planned">Planned</span></h3><div class="big">Monthly</div><p>Hosted calendar, contributor CSV management, alerts before cliffs and recovery dates, accounting exports. Priced with pilot teams.</p></div>
+  </div>
+  <div class="foot"><span>Cadence</span><span>7</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Honest numbers</div>
+  <h2>Small today; the bet is becoming the default</h2>
+  <div class="cols c2">
+    <div class="cols" style="gap:14px">
+      <p>Cardano's DeFi TVL is about <strong>$39M</strong> (DefiLlama) and ADA trades near <strong>$0.14</strong>. Launches come in dozens a year, not thousands.</p>
+      <p>Fees alone won't make a big business in year one. The scenario on the right assumes no traction yet: these are targets, not customers.</p>
+      <p>The upside is to be how Cardano launches and treasury-funded teams show allocations, and to sell the verified unlock data to explorers, launchpads and trackers.</p>
+    </div>
+    <table>
+      <thead><tr><th>Year-one scenario</th><th>Volume</th><th>Revenue</th></tr></thead>
+      <tbody>
+        <tr><td>Certified launches</td><td class="num">20 × 30 schedules × 25 ADA</td><td class="num">15,000 ADA (~$2.1k)</td></tr>
+        <tr><td>Teams subscriptions</td><td class="num">10 teams × $199 × 12</td><td class="num">~$23.9k</td></tr>
+        <tr><td>Unlock data API</td><td class="num">5 buyers × $99 × 12</td><td class="num">~$5.9k</td></tr>
+        <tr><td><strong>Total</strong></td><td></td><td class="num"><strong>~$32k</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="foot"><span>Cadence</span><span>8</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">Next 90 days</div>
+  <h2>From Preprod to a capped mainnet</h2>
+  <ol class="steps">
+    <li><p><strong>Weeks 1–4 · Pilots.</strong> Three Cardano projects run their real allocation on Preprod: one launch, one contributor team, one launchpad. Their feedback sets the Teams price.</p></li>
+    <li><p><strong>Weeks 3–8 · Audit.</strong> External review of cadence_vesting, batch_cert and quorum_auth. Add an on-chain minimum recovery window and a bundle limit to batch_cert, which today live only in the app.</p></li>
+    <li><p><strong>Weeks 8–12 · Guarded mainnet.</strong> A capped deployment with the certification fee live, the pilots moved over, and the Teams tier in beta.</p></li>
+    <li><p><strong>Upstream.</strong> Propose the cliff to Contracts Library as an additive change, so everyone building on it gets it.</p></li>
+  </ol>
+  <div class="foot"><span>Cadence</span><span>9</span></div>
+</section>
+
+<section class="slide">
+  <div class="kicker">The ask</div>
+  <h2>Help me ship it to mainnet</h2>
+  <div class="cols c2">
+    <div class="card main">
+      <h3>What I'm asking for</h3>
+      <ul>
+        <li><strong>Cardano Foundation:</strong> the $5k award to ship, for the audit and the mainnet rollout.</li>
+        <li><strong>alwaystrue:</strong> a review of the contracts and mainnet support, as the Contracts Library authors.</li>
+        <li><strong>Introductions</strong> to two or three projects planning a launch or a contributor program.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Risks I'm managing</h3>
+      <ul>
+        <li>Contracts Library v0.2.0 is a pre-release, and Cadence has no audit yet.</li>
+        <li>"Certified" means well-formed, not generous: the app flags short recovery windows today.</li>
+        <li>A small market: priced to be an easy yes, with paid tooling where the recurring value is.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="muted">Code, spec and Preprod evidence: github.com/franclarke/cadence</p>
+  <div class="foot"><span>Cadence</span><span>10</span></div>
+</section>
+
+</body>
+</html>
