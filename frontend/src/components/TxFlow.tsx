@@ -2,7 +2,7 @@ import type { BuiltTx } from "@meshsdk/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { formatDuration, formatUtc, lovelaceToAda } from "../lib/format";
-import { describeError, expiredAndUnconfirmed, signOnPreprod } from "../lib/tx";
+import { describeError, signOnPreprod, unconfirmedFailure } from "../lib/tx";
 import { Notice, TxLink, useNow } from "./ui";
 
 export type Review = {
@@ -89,11 +89,21 @@ export function TxFlow({
       if (errorCode(error) === "SCRIPT_FAILED") {
         setStep({ s: "scriptFailed", review });
         onPendingChange?.(false);
-      } else if (errorCode(error) === "CONFIRM_TIMEOUT" && review.expiresAt !== undefined && await expiredAndUnconfirmed(review.built.txHash, review.expiresAt)) {
-        setStep({ s: "error", title: "Validity window closed", message: "The Preprod indexer passed the validity bound without finding this transaction. Refresh before building again.", txHash: review.built.txHash });
-        onPendingChange?.(false);
       } else {
-        setStep({ s: "pending", review, canResend, checking: false, message: "Preprod has not confirmed this transaction yet." });
+        const reason = errorCode(error) === "CONFIRM_TIMEOUT" ? await unconfirmedFailure(review.built, review.expiresAt) : null;
+        if (reason) {
+          setStep({
+            s: "error",
+            title: "This transaction can no longer confirm",
+            message: reason === "expired"
+              ? "The Preprod indexer passed the validity bound without finding this transaction."
+              : "Preprod shows that another transaction spent one of its required inputs.",
+            txHash: review.built.txHash,
+          });
+          onPendingChange?.(false);
+        } else {
+          setStep({ s: "pending", review, canResend, checking: false, message: "Preprod has not confirmed this transaction yet." });
+        }
       }
       return;
     }

@@ -1150,11 +1150,20 @@ const CADENCE_REDEEMER_BY_HASH: Record<string, CadenceAction> = Object.fromEntri
 type BfAmount = { unit: string; quantity: string };
 type BfTxInfo = {
   valid_contract?: boolean;
+  invalid?: boolean;
   invalid_before?: number | string | null;
   invalid_hereafter?: number | string | null;
   validity_interval_start?: number | string | null;
   ttl?: number | string | null;
 };
+
+function scriptValidity(info: BfTxInfo | undefined): boolean | undefined {
+  if (info?.valid_contract === false || info?.invalid === true) return false;
+  // The two indexers use opposite flags for phase-two validity.
+  if (info?.valid_contract === true || info?.invalid === false) return true;
+  return undefined;
+}
+
 type BfUtxo = {
   address: string;
   amount: BfAmount[];
@@ -1261,7 +1270,12 @@ export function blockfrostLineageSource(
 
   async function loadTx(txHash: string): Promise<LineageTx> {
     const [utxos, info] = await Promise.all([utxosOf(txHash), infoOf(txHash)]);
-    if (info?.valid_contract === false) throw new LineageIncompleteError(`Transaction ${txHash} did not pass script validation`);
+    const valid = scriptValidity(info);
+    if (valid !== true) {
+      throw new LineageIncompleteError(valid === false
+        ? `Transaction ${txHash} did not pass script validation`
+        : `The indexer did not report script validity for transaction ${txHash}`);
+    }
     const inputs = utxos.inputs
       .filter((i) => !i.collateral && !i.reference)
       .map((i) => ({
@@ -1334,6 +1348,7 @@ export function blockfrostLineageSource(
       // `fetchAddressUTxOs`, which turns every error into an empty set.)
       if (await isLive(out.address, ref)) return null;
       // Scan the whole address history for the spender, until a short page.
+      let unverified: string | undefined;
       for (let page = 1; ; page++) {
         if (opts.maxPages !== undefined && page > opts.maxPages) {
           throw new LineageIncompleteError(
@@ -1351,11 +1366,15 @@ export function blockfrostLineageSource(
         for (const { tx_hash } of txs) {
           const { inputs } = await utxosOf(tx_hash);
           if (inputs.some((i) => !i.collateral && !i.reference && i.tx_hash === ref.txHash && i.output_index === ref.outputIndex)) {
-            const info = await infoOf(tx_hash);
-            if (info?.valid_contract !== false) return tx_hash;
+            const valid = scriptValidity(await infoOf(tx_hash));
+            if (valid === true) return tx_hash;
+            if (valid === undefined) unverified ??= tx_hash;
           }
         }
         if (txs.length < PAGE) break;
+      }
+      if (unverified) {
+        throw new LineageIncompleteError(`The indexer did not report script validity for candidate spender ${unverified}`);
       }
       throw new Error(`Output ${refKey(ref)} is spent but its spending transaction was not found`);
     },

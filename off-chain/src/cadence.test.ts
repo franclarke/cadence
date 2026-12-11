@@ -684,7 +684,7 @@ describe("blockfrostLineageSource redeemers (Medium #1)", () => {
     const seen: string[] = [];
     const responses: Record<string, unknown> = {
       [`txs/${T}/utxos`]: { inputs: [IN(3), IN(1), IN(2)], outputs: [] },
-      [`txs/${T}`]: { hash: T },
+      [`txs/${T}`]: { hash: T, valid_contract: true },
     };
     const source = blockfrostLineageSource({
       get: async (path: string) => {
@@ -756,7 +756,7 @@ describe("blockfrostLineageSource over Yaci Store shapes", () => {
       outputs: [],
     },
     // Yaci Store: `validity_interval_start`/`ttl` (0 = unbounded), no invalid_*.
-    [`txs/${B}`]: { hash: B, validity_interval_start: 0, ttl: 2411 },
+    [`txs/${B}`]: { hash: B, validity_interval_start: 0, ttl: 2411, invalid: false },
     // Yaci Store and Blockfrost: `redeemer_data_hash`, no data. Revoke = Constr 2 [].
     [`txs/${B}/redeemers`]: [{ tx_index: 1, purpose: "spend", redeemer_data_hash: REDEEMER_HASH.revoke }],
   };
@@ -820,7 +820,7 @@ describe("blockfrostLineageSource error handling", () => {
         get: async (path: string) => {
           if (path === "txs/t1/redeemers") throw dns;
           if (path === "txs/t1/utxos") return { inputs: [], outputs: [] };
-          if (path === "txs/t1") return { hash: "t1" };
+          if (path === "txs/t1") return { hash: "t1", valid_contract: true };
           throw new Error(path);
         },
       } as never);
@@ -840,7 +840,7 @@ describe("blockfrostLineageSource error handling", () => {
       get: async (path: string) => {
         if (path === "txs/t1/redeemers") return { bad: true };
         if (path === "txs/t1/utxos") return { inputs: [], outputs: [] };
-        if (path === "txs/t1") return { hash: "t1" };
+        if (path === "txs/t1") return { hash: "t1", valid_contract: true };
         throw new Error(path);
       },
     } as never);
@@ -958,6 +958,12 @@ describe("blockfrostLineageSource consumer scan", () => {
     await expect(source.fetchTx(invalid)).rejects.toBeInstanceOf(LineageIncompleteError);
   });
 
+  it("requires an explicit script validity flag to trace a candidate spender", async () => {
+    const source = blockfrostLineageSource(fetcherOf({ ...spentOrigin, ...historyWithSpender, [`txs/${spender}`]: {} }));
+    await expect(source.findConsumingTx({ txHash: origin, outputIndex: 0 })).rejects.toBeInstanceOf(LineageIncompleteError);
+    await expect(source.fetchTx(spender)).rejects.toBeInstanceOf(LineageIncompleteError);
+  });
+
   it.each([429, 500, 503])("rethrows a %i from the live UTxO set instead of reading it as spent", async (status) => {
     const source = blockfrostLineageSource({
       get: async (path: string) => {
@@ -979,7 +985,7 @@ describe("blockfrostLineageSource consumer scan", () => {
     const responses: Record<string, unknown> = {
       [`txs/${origin}/utxos`]: { inputs: [], outputs: [{ output_index: 0, address: "addr_s", amount: [] }] },
       [`txs/${spender}/utxos`]: { inputs: [{ tx_hash: origin, output_index: 0, address: "addr_s", amount: [] }], outputs: [] },
-      [`txs/${spender}`]: {},
+      [`txs/${spender}`]: { invalid: false },
       [`txs/${"ff".repeat(32)}/utxos`]: { inputs: [], outputs: [] },
     };
     const full = Array.from({ length: 100 }, () => ({ tx_hash: "ff".repeat(32) }));
@@ -1005,7 +1011,7 @@ describe("blockfrostLineageSource consumer scan", () => {
       [`addresses/addr_s/transactions?order=asc&count=100&page=1`]: filler,
       [`addresses/addr_s/transactions?order=asc&count=100&page=2`]: [{ tx_hash: spender }],
       [`txs/${spender}/utxos`]: { inputs: [{ tx_hash: origin, output_index: 0, address: "addr_s", amount: [] }], outputs: [] },
-      [`txs/${spender}`]: {},
+      [`txs/${spender}`]: { invalid: false },
     };
     for (const { tx_hash } of filler) responses[`txs/${tx_hash}/utxos`] = { inputs: [], outputs: [] };
     responses[page(1)] = []; // Yaci Store: an empty 200, not a 404

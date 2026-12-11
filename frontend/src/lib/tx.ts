@@ -9,6 +9,14 @@ import { isNotFoundError } from "cadence-off-chain";
 // wallet set to Preview would otherwise only fail at submission.
 
 type TxOutRow = { output_index: number; consumed_by_tx?: string | null };
+type TxRef = { txHash: string; outputIndex: number };
+type SubmittedInputs = { txHash: string; inputs: readonly TxRef[]; collateral?: { inputs: readonly TxRef[] } };
+
+function indexesByTransaction(refs: readonly TxRef[]) {
+  const byTx = new Map<string, number[]>();
+  for (const ref of refs) byTx.set(ref.txHash, [...(byTx.get(ref.txHash) ?? []), ref.outputIndex]);
+  return byTx;
+}
 
 export class WrongNetworkError extends Error {
   constructor(message: string) {
@@ -18,10 +26,8 @@ export class WrongNetworkError extends Error {
 }
 
 /** Throws unless every `txHash#index` exists on Preprod and is unspent. */
-export async function assertRefsOnPreprod(refs: readonly { txHash: string; outputIndex: number }[]): Promise<void> {
-  const byTx = new Map<string, number[]>();
-  for (const r of refs) byTx.set(r.txHash, [...(byTx.get(r.txHash) ?? []), r.outputIndex]);
-  for (const [txHash, indexes] of byTx) {
+export async function assertRefsOnPreprod(refs: readonly TxRef[]): Promise<void> {
+  for (const [txHash, indexes] of indexesByTransaction(refs)) {
     let rows: { outputs: TxOutRow[] };
     try {
       rows = await provider.get(`txs/${txHash}/utxos`);
@@ -54,15 +60,36 @@ export async function signOnPreprod(built: BuiltTx, beforeSign: () => void): Pro
   await built.sign({ partial: false });
 }
 
-export async function expiredAndUnconfirmed(txHash: string, expiresAt: number): Promise<boolean> {
-  const tip = await chainNow().catch(() => undefined);
-  if (tip === undefined || tip < expiresAt) return false;
-  try {
-    await provider.get(`txs/${txHash}`);
-  } catch (error) {
-    return isNotFoundError(error);
+/** An uncertain submission may be rebuilt only once Preprod shows it can no longer land. */
+export async function unconfirmedFailure(
+  built: SubmittedInputs,
+  expiresAt?: number,
+): Promise<"expired" | "input-spent" | null> {
+  const tip = expiresAt === undefined ? undefined : await chainNow().catch(() => undefined);
+  const expired = tip !== undefined && expiresAt !== undefined && tip >= expiresAt;
+  if (!expired) {
+    const groups = indexesByTransaction([...built.inputs, ...(built.collateral?.inputs ?? [])]);
+    const spent = await Promise.all([...groups].map(async ([txHash, indexes]) => {
+      try {
+        const rows: { outputs: TxOutRow[] } = await provider.get(`txs/${txHash}/utxos`);
+        return rows.outputs?.some((out) => {
+          const spender = out.consumed_by_tx;
+          return indexes.includes(out.output_index) && typeof spender === "string" &&
+            /^[a-f0-9]{64}$/i.test(spender) && spender.toLowerCase() !== built.txHash.toLowerCase();
+        });
+      } catch {
+        return false;
+      }
+    }));
+    if (!spent.some(Boolean)) return null;
   }
-  return false;
+
+  try {
+    await provider.get(`txs/${built.txHash}`);
+  } catch (error) {
+    if (isNotFoundError(error)) return expired ? "expired" : "input-spent";
+  }
+  return null;
 }
 
 const CIP30_SIGN: Record<number, string> = {
