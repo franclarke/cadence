@@ -430,7 +430,7 @@ function RevokeAction({ entry, wallet, disabled, onConfirmed, onPendingChange }:
         />
         {!valid && <p className="field-error">Enter a Preprod address (addr_test1…).</p>}
       </div>
-      <TxFlow action="revoke" build={build} disabled={!valid || disabled} onConfirmed={onConfirmed} onPendingChange={onPendingChange} />
+      <TxFlow action="revoke" build={build} inputKey={refund.trim()} disabled={!valid || disabled} onConfirmed={onConfirmed} onPendingChange={onPendingChange} />
     </>
   );
 }

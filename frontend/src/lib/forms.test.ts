@@ -107,9 +107,11 @@ describe("CSV import", () => {
 
   it("names missing columns and bad booleans", () => {
     expect(rowsFromCsv("beneficiary,amount_ada\nx,1").errors[0]).toMatch(/Missing column/);
-    expect(rowsFromCsv(`beneficiary,amount_ada,start_utc,cliff_utc,end_utc,revocable\n${ADDR},1,2027-01-01,2027-02-01,2027-03-01,maybe`).errors[0]).toMatch(
-      /Line 2: revocable/,
+    const { rows, errors } = rowsFromCsv(
+      `beneficiary,amount_ada,start_utc,cliff_utc,end_utc,revocable\n${ADDR},1,2027-01-01,2027-02-01,2027-03-01,true\n${ADDR},1,2027-01-01,2027-02-01,2027-03-01,maybe`,
     );
+    expect(errors[0]).toMatch(/Line 3: revocable/);
+    expect(rows).toEqual([]);
   });
 });
 

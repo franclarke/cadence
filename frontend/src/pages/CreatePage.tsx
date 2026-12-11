@@ -45,6 +45,7 @@ export function CreatePage() {
   const [csvErrors, setCsvErrors] = useState<string[]>([]);
   const [showErrors, setShowErrors] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const csvRequest = useRef(0);
 
   const myAddress = connected?.changeAddress ?? "";
   const myKey = connected?.keyHashes[0];
@@ -61,6 +62,7 @@ export function CreatePage() {
   const errorsFor = (row: number, field: RowError["field"]) => checked.errors.filter((e) => e.row === row && e.field === field);
 
   const applyPreset = (key: PresetKey) => {
+    csvRequest.current++;
     setPreset(key);
     setCsvErrors([]);
     setShowErrors(false);
@@ -71,15 +73,23 @@ export function CreatePage() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    const request = ++csvRequest.current;
+    setRows([]);
+    setPreset("csv");
+    setCsvErrors([]);
     if (file.size > 256 * 1024) {
       setCsvErrors(["The file is larger than 256 KB; a batch holds at most 20 schedules."]);
       return;
     }
-    const { rows: parsed, errors } = rowsFromCsv(await file.text());
-    setPreset("csv");
-    setCsvErrors(errors);
-    setShowErrors(true);
-    setRows(parsed);
+    try {
+      const { rows: parsed, errors } = rowsFromCsv(await file.text());
+      if (request !== csvRequest.current) return;
+      setCsvErrors(errors);
+      setShowErrors(true);
+      setRows(parsed);
+    } catch {
+      if (request === csvRequest.current) setCsvErrors(["Could not read this CSV file."]);
+    }
   };
 
   const update = (id: string, patch: Partial<DraftRow>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -87,12 +97,13 @@ export function CreatePage() {
   const totalLovelace = checked.schedules.reduce((sum, s) => sum + s.vesting.reduce((a, v) => a + v.total, 0n), 0n);
   const fee = settings.status === "ok" ? settings.value.params.feePerScheduleLovelace : null;
   const paused = settings.status === "ok" && settings.value.params.paused;
-  const canBuild = connected !== null && locker !== null && checked.errors.length === 0 && rows.length > 0 && !paused && connected.preprod !== "wrong-network";
+  const canBuild = connected !== null && locker !== null && csvErrors.length === 0 && checked.errors.length === 0 && rows.length > 0 && !paused && connected.preprod !== "wrong-network";
+  const inputKey = JSON.stringify([rows, recoveryDays, connected?.id, connected?.changeAddress, myKey]);
 
   const build = async (wallet: ConnectedWallet): Promise<Review> => {
-    if (checked.errors.length > 0) throw new Error("Fix the highlighted fields first.");
+    if (!canBuild) throw new Error("Fix the highlighted fields first.");
     const result = await cadence(wallet.api).createCertifiedBatch(checked.schedules);
-    const { built, batchId, paidFeeLovelace, requiredFeeLovelace } = result;
+    const { built, batchId, datums, paidFeeLovelace, requiredFeeLovelace } = result;
     const receipt = built.outputs.find((o) => o.label === "receipt");
     const locked = built.outputs.filter((o) => o.label?.startsWith("schedule:")).reduce((sum, o) => sum + o.value.lovelace, 0n);
     return {
@@ -104,7 +115,7 @@ export function CreatePage() {
             <Hash value={batchId} head={12} tail={8} />
           </dd>
           <dt>Schedules</dt>
-          <dd className="num">{checked.schedules.length}</dd>
+          <dd className="num">{datums.length}</dd>
           <dt>Locked in the vesting script</dt>
           <dd className="num strong">{formatAmount(locked, LOVELACE)}</dd>
           <dt>Certification fee to the treasury</dt>
@@ -116,6 +127,19 @@ export function CreatePage() {
           <dd className="num">{receipt ? `${formatAmount(receipt.value.lovelace, LOVELACE)} stays in your wallet` : "—"}</dd>
           <dt>Locker{checked.schedules.some((s) => s.revoker) ? " and revoker" : ""}</dt>
           <dd className="mono">Your key {shortHash(locker!.hash, 8, 6)}</dd>
+          <dt>Schedule terms</dt>
+          <dd>
+            <ol className="prose-list">
+              {datums.map(({ base, cliffTime, revoker }, i) => (
+                <li key={i}>
+                  <p>{formatAmount(base.vesting[0]!.total, LOVELACE)} · {revoker ? "Revocable by your wallet" : "Irrevocable"}</p>
+                  <p>Beneficiary {base.beneficiary.kind === "key" ? "payment key" : "script"} <Hash value={base.beneficiary.hash} /></p>
+                  <p>Start {formatUtc(base.startTime)} · Cliff {formatUtc(cliffTime)}</p>
+                  <p>End {formatUtc(base.endTime)} · Recovery {formatUtc(base.recoveryTime)}</p>
+                </li>
+              ))}
+            </ol>
+          </dd>
         </dl>
       ),
       done: (
@@ -233,7 +257,9 @@ export function CreatePage() {
               className="btn"
               disabled={rows.length >= MAX_SCHEDULES}
               onClick={() => {
+                csvRequest.current++;
                 setPreset("custom");
+                setCsvErrors([]);
                 setRows((rs) => [...rs, emptyRow(myAddress)]);
               }}
             >
@@ -322,17 +348,20 @@ export function CreatePage() {
           <TxFlow
             action="batch"
             build={() => build(connected)}
+            inputKey={inputKey}
             disabled={!canBuild}
             disabledReason={
               paused
                 ? "New batches are paused in Settings."
                 : connected.preprod === "wrong-network"
                   ? "Switch the wallet to Preprod first."
-                  : rows.length === 0
-                    ? "Add at least one schedule."
-                    : checked.errors.length > 0
-                      ? "Fix the fields above first."
-                      : undefined
+                  : csvErrors.length > 0
+                    ? "Fix the CSV and import it again."
+                    : rows.length === 0
+                      ? "Add at least one schedule."
+                      : checked.errors.length > 0
+                        ? "Fix the fields above first."
+                        : undefined
             }
           />
         ) : (

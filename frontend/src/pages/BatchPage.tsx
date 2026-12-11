@@ -274,7 +274,7 @@ function Metrics({ totals, now }: { totals: UnitFigures[]; now: number }) {
         const cards: { label: string; value: bigint; hint: string; tone: string }[] = [
           { label: "Locked", value: t.locked, hint: "Not vested yet, still in the contract", tone: "locked" },
           { label: "Vested, not claimed", value: t.vestedUnclaimed, hint: "Claimable now by beneficiaries", tone: "vested" },
-          { label: "Claimed", value: t.claimed, hint: "Paid out to beneficiaries", tone: "claimed" },
+          { label: "Released by claims", value: t.claimed, hint: "Released from vesting before fees", tone: "claimed" },
         ];
         const parts = [
           { key: "claimed", value: t.claimed },

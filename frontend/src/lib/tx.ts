@@ -1,6 +1,6 @@
 import type { BuiltTx } from "@meshsdk/core";
 
-import { provider } from "./chain";
+import { chainNow, provider } from "./chain";
 import { isNotFoundError } from "cadence-off-chain";
 
 // Signing and submission. Before a wallet is asked to sign, every input the
@@ -47,10 +47,22 @@ export async function assertRefsOnPreprod(refs: readonly { txHash: string; outpu
 }
 
 /** Check the inputs before requesting the wallet's signature. */
-export async function signOnPreprod(built: BuiltTx): Promise<void> {
+export async function signOnPreprod(built: BuiltTx, beforeSign: () => void): Promise<void> {
   const refs = [...built.inputs, ...(built.collateral?.inputs ?? [])];
   await assertRefsOnPreprod(refs);
+  beforeSign();
   await built.sign({ partial: false });
+}
+
+export async function expiredAndUnconfirmed(txHash: string, expiresAt: number): Promise<boolean> {
+  const tip = await chainNow().catch(() => undefined);
+  if (tip === undefined || tip < expiresAt) return false;
+  try {
+    await provider.get(`txs/${txHash}`);
+  } catch (error) {
+    return isNotFoundError(error);
+  }
+  return false;
 }
 
 const CIP30_SIGN: Record<number, string> = {

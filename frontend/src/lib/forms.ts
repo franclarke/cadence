@@ -240,5 +240,5 @@ export function rowsFromCsv(text: string): { rows: DraftRow[]; errors: string[] 
     });
   });
   if (rows.length > MAX_SCHEDULES) errors.push(`The file has ${rows.length} schedules; a batch holds at most ${MAX_SCHEDULES}.`);
-  return { rows, errors };
+  return { rows: errors.length === 0 ? rows : [], errors };
 }

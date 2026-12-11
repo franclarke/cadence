@@ -2,7 +2,7 @@ import type { BuiltTx } from "@meshsdk/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { formatDuration, formatUtc, lovelaceToAda } from "../lib/format";
-import { describeError, signOnPreprod } from "../lib/tx";
+import { describeError, expiredAndUnconfirmed, signOnPreprod } from "../lib/tx";
 import { Notice, TxLink, useNow } from "./ui";
 
 export type Review = {
@@ -17,16 +17,20 @@ export type Review = {
   done?: ReactNode;
 };
 
+type Reviewed = Review & { inputKey: string | undefined };
 type Step =
   | { s: "idle" }
   | { s: "building" }
-  | { s: "review"; review: Review }
-  | { s: "signing"; review: Review }
+  | { s: "review"; review: Reviewed }
+  | { s: "signing"; review: Reviewed }
   | { s: "submitting"; review: Review }
   | { s: "pending"; review: Review; checking: boolean; message?: string; canResend: boolean }
   | { s: "done"; review: Review }
   | { s: "scriptFailed"; review: Review }
-  | { s: "error"; message: string };
+  | { s: "error"; message: string; txHash?: string; title?: string };
+
+const timeLeft = (review: Review, now: number) => (review.expiresAt ?? Infinity) - (now + (review.clockOffset ?? 0));
+const errorCode = (error: unknown) => (typeof error === "object" && error !== null && "code" in error ? error.code : undefined);
 
 /**
  * Build → review → sign → submit. The review shows the very transaction the
@@ -36,6 +40,7 @@ type Step =
 export function TxFlow({
   action,
   build,
+  inputKey,
   disabled,
   disabledReason,
   onConfirmed,
@@ -43,6 +48,7 @@ export function TxFlow({
 }: {
   action: string;
   build: () => Promise<Review>;
+  inputKey?: string;
   disabled?: boolean;
   disabledReason?: string;
   onConfirmed?: (txHash: string) => void;
@@ -51,16 +57,25 @@ export function TxFlow({
   const [step, setStep] = useState<Step>({ s: "idle" });
   const now = useNow(1000);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const current = useRef({ inputKey, disabled });
+  current.current = { inputKey, disabled };
   const label = action[0]!.toUpperCase() + action.slice(1);
+
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     headingRef.current?.focus();
   }, [step.s]);
 
   const startBuild = async () => {
+    if (disabled) return;
     setStep({ s: "building" });
     try {
-      setStep({ s: "review", review: await build() });
+      setStep({ s: "review", review: { ...(await build()), inputKey } });
     } catch (error) {
       setStep({ s: "error", message: describeError(error) });
     }
@@ -71,8 +86,11 @@ export function TxFlow({
     try {
       await review.built.awaitInclusion();
     } catch (error) {
-      if (typeof error === "object" && error !== null && "code" in error && error.code === "SCRIPT_FAILED") {
+      if (errorCode(error) === "SCRIPT_FAILED") {
         setStep({ s: "scriptFailed", review });
+        onPendingChange?.(false);
+      } else if (errorCode(error) === "CONFIRM_TIMEOUT" && review.expiresAt !== undefined && await expiredAndUnconfirmed(review.built.txHash, review.expiresAt)) {
+        setStep({ s: "error", title: "Validity window closed", message: "The Preprod indexer passed the validity bound without finding this transaction. Refresh before building again.", txHash: review.built.txHash });
         onPendingChange?.(false);
       } else {
         setStep({ s: "pending", review, canResend, checking: false, message: "Preprod has not confirmed this transaction yet." });
@@ -84,23 +102,35 @@ export function TxFlow({
     onPendingChange?.(false);
   };
 
-  const submit = async (review: Review) => {
+  const submit = async (review: Review, retry = false) => {
     setStep({ s: "submitting", review });
     try {
       await review.built.submit();
     } catch (error) {
+      if (!retry && ["REJECTED", "MISSING_SIGNATURES", "MISSING_SUBMITTER"].some((code) => code === errorCode(error))) {
+        setStep({ s: "error", message: describeError(error), txHash: review.built.txHash });
+        onPendingChange?.(false);
+        return;
+      }
       setStep({ s: "pending", review, checking: false, canResend: true, message: describeError(error) });
       return;
     }
     await checkInclusion(review, false);
   };
 
-  const sign = async (review: Review) => {
-    if (disabled || (review.expiresAt !== undefined && review.expiresAt - (Date.now() + (review.clockOffset ?? 0)) < 30_000)) return;
+  const sign = async (review: Reviewed) => {
+    const requireCurrentReview = (buffer: number) => {
+      if (!mounted.current || current.current.disabled || review.inputKey !== current.current.inputKey) {
+        throw new Error("The draft or wallet changed. Review the current transaction before signing again.");
+      }
+      if (timeLeft(review, Date.now()) < buffer) throw new Error("The validity window closed. Build a new transaction.");
+    };
     onPendingChange?.(true);
     setStep({ s: "signing", review });
     try {
-      await signOnPreprod(review.built);
+      requireCurrentReview(30_000);
+      await signOnPreprod(review.built, () => requireCurrentReview(30_000));
+      requireCurrentReview(1);
     } catch (error) {
       setStep({ s: "error", message: describeError(error) });
       onPendingChange?.(false);
@@ -139,7 +169,7 @@ export function TxFlow({
               {checking ? "Checking Preprod…" : "Check confirmation"}
             </button>
             {canResend && (
-              <button type="button" className="btn" onClick={() => submit(step.review)} disabled={checking}>
+              <button type="button" className="btn" onClick={() => submit(step.review, true)} disabled={checking || timeLeft(step.review, now) <= 0}>
                 Resend the same transaction
               </button>
             )}
@@ -171,10 +201,11 @@ export function TxFlow({
     return (
       <div className="txflow">
         <h4 ref={headingRef} tabIndex={-1} className="txflow-title">
-          {label} not submitted
+          {step.title ?? `${label} not submitted`}
         </h4>
         <Notice tone="danger" title="Something stopped the transaction">
           <p>{step.message}</p>
+          {step.txHash && <TxLink hash={step.txHash} />}
         </Notice>
         <div className="btn-row">
           <button type="button" className="btn" onClick={startBuild} disabled={disabled}>
@@ -189,8 +220,9 @@ export function TxFlow({
   }
 
   const { review } = step;
-  const remaining = review.expiresAt !== undefined ? review.expiresAt - (now + (review.clockOffset ?? 0)) : undefined;
+  const remaining = review.expiresAt !== undefined ? timeLeft(review, now) : undefined;
   const expired = remaining !== undefined && remaining < 30_000;
+  const outdated = review.inputKey !== inputKey;
   return (
     <div className="txflow txflow-review">
       <h4 ref={headingRef} tabIndex={-1} className="txflow-title">
@@ -216,8 +248,13 @@ export function TxFlow({
           Build a new transaction to get a fresh validity bound.
         </Notice>
       )}
+      {outdated && (
+        <Notice tone="warning" title="This review is out of date">
+          Review a new transaction with the current draft and wallet.
+        </Notice>
+      )}
       <div className="btn-row">
-        {expired && step.s !== "signing" ? (
+        {(expired || outdated) && step.s !== "signing" ? (
           <button type="button" className="btn btn-primary" onClick={startBuild} disabled={disabled}>
             Build again
           </button>

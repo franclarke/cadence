@@ -924,6 +924,7 @@ describe("blockfrostLineageSource consumer scan", () => {
   const spentOrigin = { [`txs/${origin}/utxos`]: { inputs: [], outputs: [{ output_index: 0, address: "addr_s", amount: [] }] } };
   const historyWithSpender = {
     [`addresses/addr_s/transactions?order=asc&count=100&page=1`]: [{ tx_hash: spender }],
+    [`txs/${spender}`]: { valid_contract: true },
     [`txs/${spender}/utxos`]: { inputs: [{ tx_hash: origin, output_index: 0, address: "addr_s", amount: [] }], outputs: [] },
   };
 
@@ -941,6 +942,20 @@ describe("blockfrostLineageSource consumer scan", () => {
     // No `page(1)` response: the fake serves a 404 (Blockfrost, for an address with no UTxOs).
     const responses = { ...spentOrigin, ...historyWithSpender };
     expect(await blockfrostLineageSource(fetcherOf(responses)).findConsumingTx({ txHash: origin, outputIndex: 0 })).toBe(spender);
+  });
+
+  it("ignores a transaction marked invalid when attributing the spending input", async () => {
+    const invalid = "03".repeat(32);
+    const responses = {
+      ...spentOrigin,
+      ...historyWithSpender,
+      [`addresses/addr_s/transactions?order=asc&count=100&page=1`]: [{ tx_hash: invalid }, { tx_hash: spender }],
+      [`txs/${invalid}`]: { valid_contract: false },
+      [`txs/${invalid}/utxos`]: historyWithSpender[`txs/${spender}/utxos`],
+    };
+    const source = blockfrostLineageSource(fetcherOf(responses));
+    expect(await source.findConsumingTx({ txHash: origin, outputIndex: 0 })).toBe(spender);
+    await expect(source.fetchTx(invalid)).rejects.toBeInstanceOf(LineageIncompleteError);
   });
 
   it.each([429, 500, 503])("rethrows a %i from the live UTxO set instead of reading it as spent", async (status) => {
@@ -964,6 +979,7 @@ describe("blockfrostLineageSource consumer scan", () => {
     const responses: Record<string, unknown> = {
       [`txs/${origin}/utxos`]: { inputs: [], outputs: [{ output_index: 0, address: "addr_s", amount: [] }] },
       [`txs/${spender}/utxos`]: { inputs: [{ tx_hash: origin, output_index: 0, address: "addr_s", amount: [] }], outputs: [] },
+      [`txs/${spender}`]: {},
       [`txs/${"ff".repeat(32)}/utxos`]: { inputs: [], outputs: [] },
     };
     const full = Array.from({ length: 100 }, () => ({ tx_hash: "ff".repeat(32) }));
@@ -989,6 +1005,7 @@ describe("blockfrostLineageSource consumer scan", () => {
       [`addresses/addr_s/transactions?order=asc&count=100&page=1`]: filler,
       [`addresses/addr_s/transactions?order=asc&count=100&page=2`]: [{ tx_hash: spender }],
       [`txs/${spender}/utxos`]: { inputs: [{ tx_hash: origin, output_index: 0, address: "addr_s", amount: [] }], outputs: [] },
+      [`txs/${spender}`]: {},
     };
     for (const { tx_hash } of filler) responses[`txs/${tx_hash}/utxos`] = { inputs: [], outputs: [] };
     responses[page(1)] = []; // Yaci Store: an empty 200, not a 404
