@@ -159,6 +159,21 @@ Passed. The app was verified with live Preprod data on desktop and at 375 px. A 
    - `just frontend` (with only `.env.example` filled in)
    Confirm **zero errors, zero skipped tests, zero missing env docs**.
 
+### Phase 5 Exit Gate (`H+64`)
+
+Passed. The cliff proposal is in [`docs/UPSTREAM_CLIFF_PROPOSAL.md`](UPSTREAM_CLIFF_PROPOSAL.md). Two independent review rounds covered `on-chain/`, `off-chain/` and `frontend/`. They found four signing and lineage risks, fixed in `aba77a6` and `deacb15`:
+
+- An invalid `revocable` value in an imported CSV could become an irrevocable schedule. The importer now rejects the whole file.
+- Editing the draft or switching wallets could leave a transaction with the old terms ready to sign. The review now shows each schedule's terms and requires a rebuild.
+- An unconfirmed submission could be rebuilt while it could still land. It is now released only when Preprod shows the validity bound passed or another transaction spent a required input.
+- Lineage accepted a spender without positive script-validity evidence. It now requires `valid_contract: true` (Blockfrost) or `invalid: false` (Yaci).
+
+The rehearsal cloned `main` from GitHub into an empty folder and fast-forwarded it to the release candidate `deacb15`. Results:
+
+- `just build`: 0 errors, 0 warnings.
+- `CARDANO_INIT_REQUIRE_DEVNET=1 just test`: 149 Aiken tests (135 unit, 14 property), 187 off-chain and 36 frontend unit tests, the bundle smoke, and 16 Yaci integration tests. None failed or was skipped.
+- `just frontend` with one provider key in `frontend/.env.local`, as in `frontend/.env.example`: all five routes loaded cold at 1440 px and 375 px with no browser errors, and the batch page traced the Phase 4 claim and revoke to the certified batch.
+
 ---
 
 ## Phase 6 — Human-First README & Final Submission (`H+64 → H+68`)
